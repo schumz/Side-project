@@ -1317,8 +1317,8 @@
       {
         "emoji": "🎲",
         "label": "J'ai les résultats d'un A/B test tiré au sort",
-        "desc": "Comparer les taux des variantes.",
-        "next": "q_sp"
+        "desc": "Comparer les variantes.",
+        "next": "q_ab"
       },
       {
         "emoji": "📅",
@@ -1356,6 +1356,26 @@
     "intro": "Sans tirage au sort ni mesure « avant » : rendez traités et non-traités comparables sur les variables observées, puis estimez l'effet.",
     "candidates": [
       "propensity"
+    ]
+  },
+  "q_ab": {
+    "type": "q",
+    "step": "A/B test",
+    "prompt": "Que comparez-vous entre les variantes ?",
+    "hint": "Un taux se compare avec un test de proportions, une moyenne avec un test de moyennes.",
+    "options": [
+      {
+        "emoji": "🅰️",
+        "label": "Un taux (conversion, clic)",
+        "desc": "Une réponse oui / non par visiteur.",
+        "next": "q_sp2"
+      },
+      {
+        "emoji": "🧺",
+        "label": "Une moyenne (panier, durée)",
+        "desc": "Une valeur numérique par visiteur.",
+        "next": "q_sm2i"
+      }
     ]
   }
 }

@@ -7,7 +7,7 @@ Trouver la bonne méthode, test statistique ou modèle, selon la situation : ave
 
 ## Avancement
 
-- [ ] Boussole v1 en ligne (7 déc.)
+- [x] Boussole v1 en ligne (7 déc.)
 - [x] Données en JSON et 4 corrections (8 déc.)
 - [ ] Boussole v2 : 3 nouvelles branches, 17 nouvelles fiches, recherche (14 déc.)
 - [ ] 5 exercices Kaggle corrigés (24 déc.)
