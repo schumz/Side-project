@@ -6,3 +6,4 @@ Une ligne par séance d'une heure : ce qui a été fait, et la prochaine étape.
 | --- | --- | --- |
 | 07/12 | Dépôt créé, Boussole v1 en ligne sur GitHub Pages | Passage en JSON et corrections |
 | 07/12 | Jour du 8 déc. : `outils/valider.py`, 4 blocs conditionnels dans les fiches (pourquoi pas, réglages, situations liées, Kaggle), `pourquoi_pas` et `reglages` sur 15 fiches, correction `subsample_freq` (LightGBM) | Mer 9 : branche « Mesurer un impact » |
+| 07/12 | Dépôt relié à GitHub. Nouvelle situation (Wilcoxon à un échantillon). Toutes les situations exécutées sur données simulées : 9 codes corrigés. Test automatique du site | Mer 9 : branche « Mesurer un impact » |

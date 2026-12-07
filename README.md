@@ -21,6 +21,7 @@ docs/            le site, publié par GitHub Pages
   data/          models.json, tree.json, scenarios.json, bonnes_pratiques.json, step_why.json
 kaggle/          un dossier par exercice : notebook + README (question, choix, pourquoi, résultat)
 agent/           l'agent qui parcourt l'arbre de décision
+outils/          scripts de vérification (données, site)
 JOURNAL.md       une ligne par séance
 ```
 
