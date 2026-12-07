@@ -179,6 +179,12 @@
         "label": "Prédire un intervalle / une incertitude",
         "desc": "Pas une valeur unique.",
         "next": "r_reg_interval"
+      },
+      {
+        "emoji": "👥",
+        "label": "Données groupées (plusieurs mesures par sujet)",
+        "next": "r_mixed",
+        "desc": "Patients suivis, élèves dans des classes, magasins."
       }
     ]
   },
@@ -569,6 +575,18 @@
         "label": "Post-hoc après une ANOVA",
         "desc": "Quelles paires diffèrent ?",
         "next": "r_tukey"
+      },
+      {
+        "emoji": "🧾",
+        "label": "Beaucoup de tests à la fois",
+        "desc": "Segments, variantes, gènes : gare aux faux positifs.",
+        "next": "r_multiple"
+      },
+      {
+        "emoji": "🎲",
+        "label": "Intervalle de confiance sans formule",
+        "desc": "Médiane, ratio, AUC… par rééchantillonnage.",
+        "next": "r_bootstrap"
       }
     ]
   },
@@ -606,6 +624,12 @@
         "label": "3+ conditions, mêmes sujets",
         "desc": "Mesures répétées.",
         "next": "q_sm3p"
+      },
+      {
+        "emoji": "👥",
+        "label": "Données groupées (plusieurs mesures par sujet)",
+        "next": "r_mixed",
+        "desc": "Mesures répétées incomplètes, variables continues."
       },
       {
         "emoji": "🧫",
@@ -1376,6 +1400,30 @@
         "desc": "Une valeur numérique par visiteur.",
         "next": "q_sm2i"
       }
+    ]
+  },
+  "r_multiple": {
+    "type": "r",
+    "prompt": "La méthode recommandée",
+    "intro": "Beaucoup de tests à la fois : corrigez les p-values avant de conclure, sinon les faux positifs s'accumulent.",
+    "candidates": [
+      "multiple_testing"
+    ]
+  },
+  "r_bootstrap": {
+    "type": "r",
+    "prompt": "La méthode recommandée",
+    "intro": "Pas de formule pour l'incertitude de votre statistique : le bootstrap la mesure en rééchantillonnant vos données.",
+    "candidates": [
+      "bootstrap"
+    ]
+  },
+  "r_mixed": {
+    "type": "r",
+    "prompt": "La méthode recommandée",
+    "intro": "Plusieurs mesures par sujet : le modèle mixte donne à chaque sujet son propre niveau, au lieu de traiter chaque ligne comme indépendante.",
+    "candidates": [
+      "mixed_model"
     ]
   }
 }

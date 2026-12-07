@@ -1921,7 +1921,7 @@
   "power_analysis": {
     "name": "Analyse de puissance (taille d'échantillon)",
     "fam": "Impact · Avant l'expérience",
-    "kind": "impact",
+    "kind": "methode",
     "prefer": "AVANT un A/B test : calculer combien d'observations il faut pour détecter l'effet minimal qui compte, avec une bonne chance de le voir s'il existe.",
     "code": "from statsmodels.stats.power import NormalIndPower, TTestIndPower\nfrom statsmodels.stats.proportion import proportion_effectsize\n\n# taux actuel 5 %, effet minimal qui compte : 6 % (+1 point)\nh = proportion_effectsize(0.06, 0.05)        # taille d'effet (h de Cohen)\nn = NormalIndPower().solve_power(effect_size=h, alpha=0.05, power=0.8,\n                                 ratio=1.0, alternative=\"two-sided\")\nprint(f\"{n:.0f} visiteurs par groupe\")\n\n# pour une moyenne (panier, durée) : d de Cohen = écart minimal / écart-type\nn_moy = TTestIndPower().solve_power(effect_size=0.2, alpha=0.05, power=0.8)\nprint(f\"{n_moy:.0f} observations par groupe\")",
     "steps": [
@@ -1981,7 +1981,7 @@
   "diff_in_diff": {
     "name": "Différence de différences (DiD)",
     "fam": "Impact · Quasi-expérience",
-    "kind": "impact",
+    "kind": "methode",
     "prefer": "Mesurer l'effet d'une action quand les groupes ne sont PAS tirés au sort : on compare l'évolution avant / après du groupe traité à celle d'un groupe témoin.",
     "code": "import statsmodels.formula.api as smf\n\n# une ligne = une unité (magasin, client) à une période\n# traite = 1 pour le groupe qui reçoit l'action, apres = 1 après sa mise en place\nmodel = smf.ols(\"ventes ~ traite * apres\", data=df).fit(\n    cov_type=\"cluster\", cov_kwds={\"groups\": df[\"magasin\"]})\n\n# l'effet de l'action = le coefficient de l'interaction traite:apres\nprint(model.params[\"traite:apres\"])\nprint(model.conf_int().loc[\"traite:apres\"])",
     "steps": [
@@ -2036,7 +2036,7 @@
   "propensity": {
     "name": "Score de propension (appariement ou IPW)",
     "fam": "Impact · Observationnel",
-    "kind": "impact",
+    "kind": "methode",
     "prefer": "Estimer l'effet d'un traitement sur des données observationnelles, sans tirage au sort : on rend traités et non-traités comparables sur les variables observées.",
     "code": "import numpy as np\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LogisticRegression\n\n# 1. probabilité d'être traité, selon des variables mesurées AVANT le traitement\nps_model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))\nps = ps_model.fit(X, t).predict_proba(X)[:, 1]\nps = np.clip(ps, 0.01, 0.99)                 # évite des poids énormes\n\n# 2. pondération IPW : chacun pèse l'inverse de sa probabilité d'être dans son groupe\nw = np.where(t == 1, 1 / ps, 1 / (1 - ps))\neffet = (np.average(y[t == 1], weights=w[t == 1])\n         - np.average(y[t == 0], weights=w[t == 0]))\nprint(f\"effet moyen estimé (ATE) = {effet:.2f}\")",
     "steps": [
@@ -2091,6 +2091,170 @@
         "param": "estimand",
         "depart": "ATE (effet moyen sur tous)",
         "effet": "Pour l'effet sur les seuls traités (ATT) : poids 1 pour les traités, ps / (1 − ps) pour les autres."
+      }
+    ]
+  },
+  "bootstrap": {
+    "name": "Bootstrap (intervalle de confiance)",
+    "fam": "Inférence · Rééchantillonnage",
+    "kind": "methode",
+    "prefer": "Obtenir l'intervalle de confiance de N'IMPORTE QUELLE statistique (médiane, ratio, écart, AUC) sans formule : on rééchantillonne les données avec remise, des milliers de fois.",
+    "code": "import numpy as np\nfrom scipy import stats\n\n# intervalle de confiance à 95 % de la médiane, sans formule\nres = stats.bootstrap((x,), np.median, n_resamples=10_000,\n                      method=\"BCa\", random_state=42)\nprint(res.confidence_interval)\n\n# écart de moyennes entre deux groupes indépendants\ndef ecart(a, b, axis=-1):\n    return np.mean(a, axis=axis) - np.mean(b, axis=axis)\n\nres2 = stats.bootstrap((a, b), ecart, n_resamples=10_000, random_state=42)\nprint(res2.confidence_interval)",
+    "steps": [
+      "Vérifiez que les lignes sont indépendantes : le bootstrap tire des lignes au hasard.",
+      "Choisissez la statistique qui répond à la question (médiane, écart, ratio…).",
+      "Tirez des échantillons de même taille, avec remise, 10 000 fois.",
+      "Recalculez la statistique sur chaque tirage et lisez l'intervalle (méthode BCa).",
+      "Plusieurs lignes par client : tirez des clients entiers, pas des lignes."
+    ],
+    "watch": [
+      "Ne crée pas d'information : sur un très petit échantillon (moins de 20), l'intervalle est trop étroit.",
+      "Mauvais pour les valeurs extrêmes (maximum, quantile 99 %) : il ne voit jamais au-delà des données.",
+      "Rééchantillonner des lignes liées (série temporelle, mesures répétées) sous-estime l'incertitude."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "ttest_ind",
+        "raison": "Pour un écart de moyennes sur des données à peu près normales, la formule du test t donne le même intervalle, plus vite."
+      },
+      {
+        "alt": "prop_ztest",
+        "raison": "Pour un taux, l'intervalle a une formule (proportion_confint) : le bootstrap n'apporte rien."
+      },
+      {
+        "alt": "mannwhitney",
+        "raison": "Teste s'il y a un décalage, mais ne donne pas l'intervalle d'une médiane ou d'un écart."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "n_resamples",
+        "depart": "10 000",
+        "effet": "Plus de tirages = bornes plus stables. 1 000 suffit pour explorer, 10 000 pour publier."
+      },
+      {
+        "param": "method",
+        "depart": "\"BCa\"",
+        "effet": "Corrige le biais et l'asymétrie : bon choix par défaut. \"percentile\" est plus simple, mais moins juste sur données asymétriques."
+      },
+      {
+        "param": "confidence_level",
+        "depart": "0.95",
+        "effet": "Niveau de l'intervalle. 0.99 donne un intervalle plus large."
+      },
+      {
+        "param": "paired",
+        "depart": "False",
+        "effet": "True pour des mesures appariées (avant / après) : chaque paire est tirée ensemble."
+      },
+      {
+        "param": "random_state",
+        "depart": "42",
+        "effet": "Fixe le hasard : mêmes bornes à chaque exécution."
+      }
+    ]
+  },
+  "multiple_testing": {
+    "name": "Correction des tests multiples (Holm, Benjamini-Hochberg)",
+    "fam": "Inférence · Tests multiples",
+    "kind": "methode",
+    "prefer": "Vous faites beaucoup de tests à la fois (segments, variantes, gènes, indicateurs) : corrigez les p-values pour ne pas prendre des faux positifs pour des découvertes.",
+    "code": "from statsmodels.stats.multitest import multipletests\n\n# p_values : les p-values brutes de TOUS les tests faits (ex. un par segment)\nrejet, p_corr, _, _ = multipletests(p_values, alpha=0.05, method=\"holm\")\nprint(sum(rejet), \"test(s) restent significatifs après correction\")\n\n# beaucoup de tests, pour explorer : Benjamini-Hochberg (part de fausses découvertes)\nrejet_bh = multipletests(p_values, alpha=0.05, method=\"fdr_bh\")[0]",
+    "steps": [
+      "Listez TOUS les tests faits, y compris ceux qui ne donnent rien.",
+      "Choisissez ce que vous contrôlez : aucun faux positif (Holm) ou une faible part de fausses découvertes (Benjamini-Hochberg).",
+      "Corrigez les p-values avant de conclure.",
+      "Rapportez le nombre de tests et la méthode de correction."
+    ],
+    "watch": [
+      "Corriger seulement les tests « intéressants » annule la correction : comptez-les tous.",
+      "Bonferroni est trop prudent avec beaucoup de tests : Holm fait toujours au moins aussi bien.",
+      "Benjamini-Hochberg tolère quelques fausses découvertes : bien pour explorer, pas pour une décision unique et coûteuse."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "tukey",
+        "raison": "Pour comparer toutes les paires de groupes après une ANOVA, Tukey est fait pour ça et plus puissant."
+      },
+      {
+        "alt": "anova",
+        "raison": "Plusieurs groupes sur une même mesure : un seul test global évite d'enchaîner les comparaisons."
+      },
+      {
+        "alt": "chi2",
+        "raison": "Un seul tableau croisé (segment × résultat) teste d'un coup si le résultat dépend du segment."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "method",
+        "depart": "\"holm\"",
+        "effet": "Contrôle le risque d'avoir au moins un faux positif. Attention : la valeur par défaut de statsmodels est \"hs\" (Holm-Šidák)."
+      },
+      {
+        "param": "method=\"fdr_bh\"",
+        "depart": "avec beaucoup de tests (exploration)",
+        "effet": "Contrôle la part de fausses découvertes parmi les résultats retenus : bien plus puissant avec des centaines de tests."
+      },
+      {
+        "param": "alpha",
+        "depart": "0.05",
+        "effet": "Seuil appliqué aux p-values corrigées."
+      }
+    ]
+  },
+  "mixed_model": {
+    "name": "Modèle mixte (effets aléatoires)",
+    "fam": "Modèle linéaire · Effets mixtes",
+    "kind": "methode",
+    "prefer": "Plusieurs mesures par sujet (patients suivis, élèves dans des classes, magasins) : le modèle mixte tient compte de ces groupes, au lieu de traiter chaque ligne comme indépendante.",
+    "code": "import statsmodels.formula.api as smf\n\n# une ligne = une mesure ; groups = ce qui regroupe les mesures (patient, classe…)\nmodel = smf.mixedlm(\"score ~ traitement + semaine\", data=df,\n                    groups=df[\"patient\"]).fit()\nprint(model.summary())          # effets fixes + variance entre patients\n\n# en plus : une pente propre à chaque patient\n# (avertissement de convergence : essayez .fit(method=\"powell\") et comparez)\nmodel2 = smf.mixedlm(\"score ~ traitement + semaine\", data=df,\n                     groups=df[\"patient\"], re_formula=\"~semaine\").fit()",
+    "steps": [
+      "Identifiez ce qui regroupe les mesures (patient, classe, magasin) : visez au moins une vingtaine de groupes.",
+      "Format long : une ligne par mesure, avec l'identifiant du groupe.",
+      "Commencez par un niveau propre à chaque groupe (intercept aléatoire), puis ajoutez une pente si besoin.",
+      "Vérifiez la convergence et les résidus.",
+      "Lisez les effets fixes comme en régression, et la variance entre groupes."
+    ],
+    "watch": [
+      "Avec moins de 5 à 10 groupes, la variance entre groupes est mal estimée : mettez plutôt le groupe en effet fixe (C(groupe)).",
+      "Pour comparer des modèles aux effets fixes différents, ajustez-les avec reml=False.",
+      "Les avertissements de convergence sont fréquents : changez d'optimiseur ou simplifiez les effets aléatoires, ne les ignorez pas."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "linreg",
+        "raison": "Traite chaque mesure comme indépendante : les p-values sont trop optimistes. Avec cov_type=\"cluster\", c'est une alternative simple."
+      },
+      {
+        "alt": "rm_anova",
+        "raison": "Suffit pour un plan complet et équilibré. Le modèle mixte accepte les mesures manquantes et les variables continues."
+      },
+      {
+        "alt": "gbm",
+        "raison": "Prédit bien, mais ne sépare pas l'effet des variables de la variation entre groupes. Pour prédire, validez avec GroupKFold."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "groups",
+        "depart": "identifiant du sujet",
+        "effet": "Ce qui regroupe les mesures. Une erreur ici fausse tout le modèle."
+      },
+      {
+        "param": "re_formula",
+        "depart": "None (un niveau par groupe)",
+        "effet": "\"~semaine\" ajoute une pente propre à chaque groupe : plus souple, mais converge moins bien."
+      },
+      {
+        "param": "reml",
+        "depart": "True",
+        "effet": "Passez à False pour comparer des modèles aux effets fixes différents (rapport de vraisemblance)."
+      },
+      {
+        "param": "method (dans fit)",
+        "depart": "par défaut",
+        "effet": "Si un avertissement de convergence apparaît, essayez method=\"powell\" ou \"cg\", et vérifiez que les estimations ne bougent pas."
       }
     ]
   }

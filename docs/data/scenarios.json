@@ -4511,5 +4511,180 @@
       "Estimer l'effet et son intervalle de confiance par bootstrap"
     ],
     "code": "import numpy as np\nimport pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LogisticRegression\n\ndf = pd.read_csv(\"donnees.csv\")   # client, age, revenu, epargnant_avant, nb_produits, coaching, epargne_12m\n\n# 1. variables mesurées AVANT le coaching, qui jouent sur le choix et sur l'épargne\nX = df[[\"age\", \"revenu\", \"epargnant_avant\", \"nb_produits\"]]\nt = df[\"coaching\"].to_numpy(); y = df[\"epargne_12m\"].to_numpy()\n\n# 2. score de propension : probabilité de suivre le coaching (tronquée)\nmodele_ps = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))\nps = np.clip(modele_ps.fit(X, t).predict_proba(X)[:, 1], 0.01, 0.99)\n\n# 3. recouvrement : les scores des deux groupes doivent se chevaucher\nprint(pd.Series(ps).groupby(t).describe()[[\"min\", \"50%\", \"max\"]])\n\n# 4. pondération IPW, puis équilibre : différences standardisées < 0.1\nw = np.where(t == 1, 1 / ps, 1 / (1 - ps))\nfor c in X.columns:\n    x = X[c].to_numpy()\n    ecart = np.average(x[t == 1], weights=w[t == 1]) - np.average(x[t == 0], weights=w[t == 0])\n    print(f\"{c:16} {ecart / np.sqrt((x[t == 1].var() + x[t == 0].var()) / 2):+.3f}\")\n\n# 5. effet moyen (ATE), puis intervalle de confiance par bootstrap\ndef effet_ipw(X, t, y):\n    ps = np.clip(modele_ps.fit(X, t).predict_proba(X)[:, 1], 0.01, 0.99)\n    w = np.where(t == 1, 1 / ps, 1 / (1 - ps))\n    return np.average(y[t == 1], weights=w[t == 1]) - np.average(y[t == 0], weights=w[t == 0])\n\nprint(\"écart brut  :\", round(y[t == 1].mean() - y[t == 0].mean()))\nprint(\"effet (IPW) :\", round(effet_ipw(X, t, y)))\nrng = np.random.default_rng(42)\ntirages = (rng.integers(0, len(df), len(df)) for _ in range(300))\nboot = [effet_ipw(X.iloc[i], t[i], y[i]) for i in tirages]\nprint(\"IC 95 % :\", np.percentile(boot, [2.5, 97.5]).round())"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Délai de réparation médian",
+    "context": "Un service après-vente veut annoncer un délai de réparation. La plupart des réparations prennent 2 à 5 jours, mais quelques-unes dépassent un mois. Sur 85 réparations, quel intervalle de confiance donner pour la durée médiane ?",
+    "data": {
+      "cols": [
+        "reparation",
+        "duree_jours"
+      ],
+      "rows": [
+        [
+          "R001",
+          "3.2"
+        ],
+        [
+          "R002",
+          "2.4"
+        ],
+        [
+          "R003",
+          "38.5"
+        ],
+        [
+          "R004",
+          "4.1"
+        ],
+        [
+          "R005",
+          "3.6"
+        ]
+      ],
+      "extra": [
+        "n = 85 réparations",
+        "médiane 3,6 j · moyenne 6,2 j · max 39,4 j",
+        "on veut l'incertitude de la MÉDIANE, pas de la moyenne"
+      ]
+    },
+    "answer": "bootstrap",
+    "accept": [],
+    "why": "On veut un intervalle de confiance pour une MÉDIANE, sur des durées très asymétriques. La formule habituelle (moyenne ± 1,96 × erreur-type) vaut pour une moyenne, et la moyenne est ici tirée par les cas longs. Le bootstrap tire 10 000 fois 85 réparations avec remise, recalcule la médiane à chaque fois, et lit l'intervalle dans ces 10 000 valeurs. La méthode BCa corrige l'asymétrie.",
+    "steps": [
+      "Explorer la distribution des durées (asymétrie, cas longs)",
+      "Choisir la statistique : la médiane",
+      "Rééchantillonner avec remise, 10 000 fois",
+      "Lire l'intervalle de confiance à 95 % (BCa)",
+      "Annoncer la médiane avec son intervalle"
+    ],
+    "code": "import numpy as np\nimport pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # reparation, duree_jours\nx = df[\"duree_jours\"].to_numpy()\n\n# 1. distribution très asymétrique : la moyenne est tirée par les cas longs\nprint(f\"médiane {np.median(x):.1f} j | moyenne {x.mean():.1f} j | max {x.max():.1f} j\")\n\n# 2-4. bootstrap de la médiane : 10 000 tirages avec remise, intervalle BCa\nres = stats.bootstrap((x,), np.median, n_resamples=10_000,\n                      confidence_level=0.95, method=\"BCa\", random_state=42)\nic = res.confidence_interval\n\n# 5. ce qu'on annonce\nprint(f\"délai médian : {np.median(x):.1f} jours (IC 95 % : {ic.low:.1f} à {ic.high:.1f})\")"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "20 segments, 3 gagnants ?",
+    "context": "Une équipe marketing a comparé deux versions d'un e-mail dans 20 segments de clients (âge × région), avec un test par segment. Trois segments sortent avec p < 0,05, et elle veut lancer la version B dans ces trois-là. Que faites-vous des 20 p-values ?",
+    "data": {
+      "cols": [
+        "segment",
+        "n",
+        "taux_A",
+        "taux_B",
+        "p_value"
+      ],
+      "rows": [
+        [
+          "18-25 · Nord",
+          "1240",
+          "3.1%",
+          "3.9%",
+          "0.031"
+        ],
+        [
+          "18-25 · Sud",
+          "1105",
+          "3.4%",
+          "3.2%",
+          "0.744"
+        ],
+        [
+          "26-40 · Nord",
+          "2310",
+          "2.8%",
+          "3.5%",
+          "0.048"
+        ],
+        [
+          "26-40 · Sud",
+          "2050",
+          "3.0%",
+          "3.1%",
+          "0.812"
+        ]
+      ],
+      "extra": [
+        "20 segments, un test z de proportions par segment",
+        "3 p-values sous 0,05 : 0,012 · 0,031 · 0,048",
+        "sans aucun effet réel, on attend en moyenne 1 faux positif sur 20"
+      ]
+    },
+    "answer": "multiple_testing",
+    "accept": [],
+    "why": "Vingt tests au seuil de 5 % : même si la version B ne change rien, on attend un faux positif en moyenne, et le risque d'en avoir au moins un est de près de deux sur trois. Il faut corriger les p-values avant de décider. Holm contrôle le risque d'un seul faux positif : c'est le bon choix pour une décision de lancement. Ici, aucun segment ne résiste à la correction. Benjamini-Hochberg, plus permissif, sert plutôt à explorer.",
+    "steps": [
+      "Rassembler les p-values des 20 tests, pas seulement des 3 significatifs",
+      "Choisir le contrôle : Holm, aucun faux positif toléré",
+      "Corriger les p-values",
+      "Ne retenir que les segments encore significatifs",
+      "Rapporter le nombre de tests et la correction"
+    ],
+    "code": "import pandas as pd\nfrom statsmodels.stats.multitest import multipletests\n\ndf = pd.read_csv(\"donnees.csv\")            # segment, n, taux_A, taux_B, p_value\n\n# 1. les 20 p-values, toutes\nprint(len(df), \"tests |\", (df[\"p_value\"] < 0.05).sum(), \"sous 0,05 avant correction\")\n\n# 2-3. Holm : contrôle le risque d'avoir au moins un faux positif\nrejet, p_holm, _, _ = multipletests(df[\"p_value\"], alpha=0.05, method=\"holm\")\ndf[\"p_holm\"] = p_holm.round(3)\n\n# 4. segments encore significatifs après correction\nprint(df.loc[rejet, [\"segment\", \"p_value\", \"p_holm\"]] if rejet.any() else \"aucun segment ne reste significatif\")\n\n# 5. pour le rapport : nombre de tests, méthode, et comparaison avec Benjamini-Hochberg\nprint(df.sort_values(\"p_value\")[[\"segment\", \"p_value\", \"p_holm\"]].head(5))\nprint(\"BH :\", multipletests(df[\"p_value\"], alpha=0.05, method=\"fdr_bh\")[0].sum(), \"segment(s)\")"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Douleur suivie semaine après semaine",
+    "context": "Un essai suit 60 patients pendant 8 semaines : la moitié reçoit un nouveau traitement, tiré au sort. La douleur est notée à chaque visite, mais certains patients ont manqué des visites, et tous ne partent pas du même niveau. Le traitement fait-il baisser la douleur plus vite ?",
+    "data": {
+      "cols": [
+        "patient",
+        "traitement",
+        "semaine",
+        "score_douleur"
+      ],
+      "rows": [
+        [
+          "P01",
+          "1",
+          "0",
+          "7.2"
+        ],
+        [
+          "P01",
+          "1",
+          "1",
+          "6.4"
+        ],
+        [
+          "P01",
+          "1",
+          "3",
+          "5.1"
+        ],
+        [
+          "P02",
+          "0",
+          "0",
+          "5.8"
+        ],
+        [
+          "P02",
+          "0",
+          "1",
+          "5.9"
+        ]
+      ],
+      "extra": [
+        "60 patients · semaines 0 à 8 · environ 9 % de visites manquées (ici, P01 en semaine 2)",
+        "traitement = 1 : nouveau traitement",
+        "douleur de départ très variable d'un patient à l'autre"
+      ]
+    },
+    "answer": "mixed_model",
+    "accept": [
+      "rm_anova"
+    ],
+    "why": "Chaque patient est mesuré jusqu'à 9 fois : ses mesures se ressemblent, et les patients partent de niveaux différents. Une régression classique les traiterait comme 500 observations indépendantes, avec des p-values trop optimistes. Le modèle mixte donne à chaque patient son propre niveau (effet aléatoire) et mesure l'effet du traitement sur la pente (traitement × semaine). Il accepte les visites manquées. L'ANOVA à mesures répétées est acceptable, mais elle écarte tout patient qui a manqué une visite.",
+    "steps": [
+      "Explorer : nombre de visites par patient, visites manquées",
+      "Tracer l'évolution de quelques patients",
+      "Ajuster douleur ~ traitement × semaine, avec un niveau propre à chaque patient",
+      "Vérifier la convergence et les résidus",
+      "Lire l'interaction traitement:semaine (effet sur la pente)"
+    ],
+    "code": "import pandas as pd\nimport matplotlib.pyplot as plt\nimport statsmodels.formula.api as smf\n\ndf = pd.read_csv(\"donnees.csv\")            # patient, traitement, semaine, score_douleur\n\n# 1. une ligne par visite : nombre de visites par patient (des visites manquent)\nprint(df.groupby(\"patient\").size().describe())\n\n# 2. trajectoires de quelques patients : des niveaux de départ très différents\nfor p, d in df[df[\"patient\"].isin(df[\"patient\"].unique()[:8])].groupby(\"patient\"):\n    plt.plot(d[\"semaine\"], d[\"score_douleur\"], marker=\"o\", alpha=0.6)\nplt.xlabel(\"semaine\"); plt.ylabel(\"douleur\"); plt.show()\n\n# 3. modèle mixte : un niveau propre à chaque patient (intercept aléatoire)\nmodel = smf.mixedlm(\"score_douleur ~ traitement * semaine\", data=df,\n                    groups=df[\"patient\"]).fit()\n\n# 4. convergence et résidus\nprint(\"convergé :\", model.converged, \"| écart-type des résidus :\", round(model.resid.std(), 2))\n\n# 5. l'effet du traitement sur la pente de la douleur\nres = pd.DataFrame({\"effet\": model.params, \"p\": model.pvalues})\nprint(res.loc[[\"semaine\", \"traitement:semaine\"]].round(3))"
   }
 ]

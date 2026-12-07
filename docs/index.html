@@ -496,8 +496,8 @@ function relatedScenarios(mid){
 function detailScreen(mid){
   const m=MODELS[mid];
   const isTest = m.kind==="test";
-  const isStat = isTest || m.kind==="impact";   // mesure d'un effet : bonnes pratiques statistiques
-  const ce = isTest? "ce test" : m.kind==="impact"? "cette méthode" : "ce modèle";
+  const isStat = isTest || m.kind==="methode";   // méthode statistique : mêmes bonnes pratiques que les tests
+  const ce = isTest? "ce test" : m.kind==="methode"? "cette méthode" : "ce modèle";
   const stepsTitle = isStat? "Conditions & vérifications" : "Votre recette de préparation";
   const steps = m.steps.map(s=>`<div class="stepli"><span class="sn"></span><span class="sc">${esc(s)}</span></div>`).join("");
   const watch = m.watch.map(w=>`<div class="watch"><span class="w">⚠</span><span>${esc(w)}</span></div>`).join("");

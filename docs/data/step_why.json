@@ -228,6 +228,14 @@
     "Quantifier la force et le sens du lien."
   ],
   [
+    "p-values des 20 tests",
+    "La correction ne vaut que si TOUS les tests faits sont comptés."
+  ],
+  [
+    "corriger les p-values",
+    "Remonte chaque p-value selon le nombre de tests faits."
+  ],
+  [
     "p-value",
     "Comparer au seuil α pour décider de rejeter H0 ou non."
   ],
@@ -564,6 +572,10 @@
     "Lire les composantes structurelles extraites."
   ],
   [
+    "convergence",
+    "Un modèle qui n'a pas convergé donne des estimations peu fiables."
+  ],
+  [
     "residu",
     "Examiner ce qui reste une fois tendance et saison retirées."
   ],
@@ -702,6 +714,10 @@
   [
     "discordantes",
     "Ne compter que les paires qui changent (McNemar)."
+  ],
+  [
+    "traitement:semaine",
+    "L'interaction mesure si le traitement change la PENTE, pas seulement le niveau."
   ],
   [
     "interaction",
@@ -882,6 +898,10 @@
   [
     "taille d'échantillon",
     "Assez d'observations pour voir l'effet minimal s'il existe, sans gaspiller de trafic."
+  ],
+  [
+    "rééchantillonner avec remise",
+    "Chaque tirage imite un nouvel échantillon : leur dispersion mesure l'incertitude."
   ],
   [
     "echantillon",
@@ -1080,7 +1100,11 @@
     "S'arrêter dès que p passe sous 0,05 (le « peeking ») gonfle les faux positifs."
   ],
   [
-    "tracer l'évolution",
+    "évolution de quelques",
+    "Voir les écarts de niveau et de pente entre sujets, que le modèle doit capter."
+  ],
+  [
+    "évolution moyenne",
     "Voir d'un coup d'œil si les deux groupes suivaient la même tendance avant l'action."
   ],
   [
@@ -1106,5 +1130,33 @@
   [
     "ipw",
     "Repondérer pour que les deux groupes se ressemblent, puis le vérifier variable par variable."
+  ],
+  [
+    "statistique : la médiane",
+    "La statistique qui répond à la question, même sans formule d'incertitude."
+  ],
+  [
+    "annoncer la médiane",
+    "Un chiffre seul ne suffit pas : son intervalle dit à quel point s'y fier."
+  ],
+  [
+    "holm",
+    "Contrôle le risque d'avoir ne serait-ce qu'un faux positif."
+  ],
+  [
+    "encore significatifs",
+    "Seuls ces résultats résistent au hasard des comparaisons multiples."
+  ],
+  [
+    "nombre de tests",
+    "Le lecteur doit savoir combien de tests ont été faits pour juger le résultat."
+  ],
+  [
+    "visites par patient",
+    "Repérer les mesures manquantes et le nombre de mesures par sujet."
+  ],
+  [
+    "niveau propre à chaque",
+    "L'effet aléatoire : chaque sujet a son niveau, ses mesures ne comptent pas comme indépendantes."
   ]
 ]
