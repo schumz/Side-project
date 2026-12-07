@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>La Boussole — Quel modèle pour votre problème ?</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -147,6 +148,28 @@
   .bpc li b{color:var(--theme);font-weight:700}
   .ctxnote{background:var(--theme-soft);border:1.5px solid var(--theme);border-left-width:5px;border-radius:var(--r-sm);padding:14px 18px;margin-bottom:22px;font-size:15px;line-height:1.5}
   .ctxnote b{color:var(--theme)}
+
+  /* fiche v2 : pourquoi pas, réglages, situations liées, Kaggle */
+  .altlist,.rellist,.kglist{display:flex;flex-direction:column;gap:10px}
+  .altrow{display:grid;grid-template-columns:minmax(160px,230px) 1fr;gap:6px 18px;align-items:start;background:var(--bg-2);border:1.5px solid var(--line);border-radius:var(--r-sm);padding:14px 18px;box-shadow:var(--shadow)}
+  .altname{justify-self:start;text-align:left;background:none;border:none;padding:0;font-family:"Bricolage Grotesque",sans-serif;font-weight:700;font-size:15.5px;line-height:1.3;color:var(--theme);cursor:pointer}
+  .altname:hover{text-decoration:underline;text-underline-offset:3px}
+  .altwhy{font-size:15px;line-height:1.5;color:var(--ink-2)}
+  .rtabwrap{background:var(--bg-2);border:1.5px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
+  .rtab{width:100%;border-collapse:collapse}
+  .rtab th{text-align:left;background:#F3F1FB;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);padding:10px 16px}
+  .rtab td{padding:12px 16px;border-top:1px solid var(--line-soft);vertical-align:top;font-size:14.5px;line-height:1.5}
+  .rtab td.rp,.rtab td.rd{font-family:"JetBrains Mono",monospace;font-size:13px;width:24%;overflow-wrap:anywhere}
+  .rtab td.rp{font-weight:500;color:var(--theme)}
+  .rtab td.re{color:var(--ink-2)}
+  .relrow{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;background:var(--bg-2);border:1.5px solid var(--line);border-radius:12px;padding:11px 16px}
+  .relrow .scat{margin:0}
+  .reltitle{flex:1;min-width:180px;font-weight:600;font-size:14.5px}
+  .reltag{font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:99px;white-space:nowrap}
+  .reltag.ok{background:#E7F7EF;color:#1B7A4B}
+  .reltag.mid{background:#FDF6E7;color:#9A6B12}
+  .kg{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--bg-2);border:1.5px solid var(--line);border-radius:12px;padding:12px 16px;font-weight:600;color:var(--ink);text-decoration:none;transition:border-color .15s,color .15s}
+  .kg:hover{border-color:var(--theme);color:var(--theme)}
 
   /* landing v2 */
   .ctas{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
@@ -306,6 +329,14 @@
     .wrap{padding:20px 16px 70px}
     .grid,.rgrid{grid-template-columns:1fr}
     .stepli{grid-template-columns:auto 1fr}
+    .altrow{grid-template-columns:1fr}
+    .rtab thead{display:none}
+    .rtab,.rtab tbody{display:block}
+    .rtab tr{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line-soft)}
+    .rtab tr:first-child{border-top:none}
+    .rtab td{border-top:none;width:auto;padding:10px 14px 4px}
+    .rtab td.rp,.rtab td.rd{width:auto}
+    .rtab td.re{grid-column:1/-1;padding:0 14px 12px}
   }
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.card,.mcard{opacity:1!important;transform:none!important}}
   :focus-visible{outline:3px solid var(--theme);outline-offset:3px;border-radius:8px}
@@ -332,6 +363,7 @@ const DEFAULT_THEME = "#6D5EF6";
 let activeColor = DEFAULT_THEME;
 let stack = [];          // pile de {node, choice, color}
 let detailFrom = null;   // id du noeud résultat quand on est en détail
+let detailTrail = [];    // fiches ouvertes depuis ce résultat (la dernière est affichée)
 
 const esc = s => String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function setTheme(c){ activeColor=c; document.documentElement.style.setProperty("--theme",c); document.documentElement.style.setProperty("--theme-soft",c+"15"); }
@@ -454,45 +486,68 @@ function resultScreen(id){
   </div>`;
 }
 
+/* situations d'entraînement où la fiche est attendue (ok) ou acceptable */
+function relatedScenarios(mid){
+  const att = SCENARIOS.filter(s=>s.answer===mid).map(s=>({s, ok:true}));
+  const acc = SCENARIOS.filter(s=>(s.accept||[]).includes(mid)).map(s=>({s, ok:false}));
+  return att.concat(acc);
+}
+
 function detailScreen(mid){
   const m=MODELS[mid];
   const isTest = m.kind==="test";
   const stepsTitle = isTest? "Conditions & vérifications" : "Votre recette de préparation";
   const steps = m.steps.map(s=>`<div class="stepli"><span class="sn"></span><span class="sc">${esc(s)}</span></div>`).join("");
   const watch = m.watch.map(w=>`<div class="watch"><span class="w">⚠</span><span>${esc(w)}</span></div>`).join("");
+
+  /* blocs v2 : affichés seulement s'ils sont remplis */
+  const alts = (m.pourquoi_pas||[]).filter(p=>MODELS[p.alt]).map(p=>`<div class="altrow">
+      <button class="altname" data-action="alt" data-m="${p.alt}">${esc(MODELS[p.alt].name)} →</button>
+      <span class="altwhy">${esc(p.raison)}</span></div>`).join("");
+  const regl = (m.reglages||[]).map(r=>`<tr><td class="rp">${esc(r.param)}</td><td class="rd">${esc(r.depart)}</td><td class="re">${esc(r.effet)}</td></tr>`).join("");
+  const rel = relatedScenarios(mid).map(({s,ok})=>`<div class="relrow">
+      <span class="scat" style="--cc:${s.color}">${esc(s.cat)}</span>
+      <span class="reltitle">${esc(s.title)}</span>
+      <span class="reltag ${ok?"ok":"mid"}">${ok?"Réponse attendue":"Acceptable"}</span></div>`).join("");
+  const kg = (m.kaggle||[]).map(k=>`<a class="kg" href="${esc(k.url)}" target="_blank" rel="noopener">${esc(k.titre)}<span aria-hidden="true">↗</span></a>`).join("");
+
+  /* sections numérotées dans l'ordre d'affichage */
+  let n=0;
+  const sec=(titre,corps)=>`<div class="sec"><div class="st"><span class="num">${++n}</span>${titre}</div>${corps}</div>`;
+  const prev = detailTrail.length>1 ? MODELS[detailTrail[detailTrail.length-2]] : null;
   return `<div class="wrap">
     <div class="topbar">
-      <button class="iconbtn" data-action="toresults">← Retour aux candidats</button>
+      <button class="iconbtn" data-action="dback">← ${prev?esc(prev.name):"Retour aux candidats"}</button>
       <div class="crumbs"></div>
       <button class="iconbtn" data-action="home">⌂ Recommencer</button>
     </div>
     <div class="dhero"><div><span class="fam">${esc(m.fam)}</span><h2>${esc(m.name)}</h2></div></div>
     <div class="prefer"><b>Quand le privilégier — </b>${esc(m.prefer)}</div>
 
-    <div class="sec">
-      <div class="st"><span class="num">1</span>Exemple d'utilisation</div>
-      <div class="codewrap">
+    ${alts? sec("Pourquoi pas les autres&nbsp;?", `<div class="altlist">${alts}</div>`) : ""}
+
+    ${sec("Exemple d'utilisation", `<div class="codewrap">
         <div class="bar"><span class="dots"><i></i><i></i><i></i></span><span class="fname">exemple.py</span>
           <button class="copybtn" data-action="copy">Copier</button></div>
         <pre><code>${highlight(m.code)}</code></pre>
-      </div>
-    </div>
+      </div>`)}
 
-    <div class="sec">
-      <div class="st"><span class="num">2</span>${esc(stepsTitle)}</div>
-      <div class="steps">${steps}</div>
-    </div>
+    ${regl? sec("Réglages clés", `<div class="rtabwrap"><table class="rtab">
+        <thead><tr><th>Paramètre</th><th>Valeur de départ</th><th>Effet</th></tr></thead>
+        <tbody>${regl}</tbody></table></div>`) : ""}
 
-    <div class="sec">
-      <div class="st"><span class="num">3</span>${isTest?"Bonnes pratiques statistiques":"Bonnes pratiques de préparation — à maîtriser"}</div>
-      <p class="bpintro">${isTest?"Valables pour tout test : le sérieux d'un ingénieur se joue autant ici que dans le choix du test.":"Communes à (presque) tous les modèles. C'est l'étape qui représente 90 % du travail — dépliez et vérifiez chaque point sur vos données."}</p>
-      ${renderBP(isTest?"stats":"ml")}
-    </div>
+    ${sec(esc(stepsTitle), `<div class="steps">${steps}</div>`)}
 
-    <div class="sec">
-      <div class="st"><span class="num">4</span>${isTest?"Vigilance propre à ce test":"Vigilance propre à ce modèle"}</div>
-      <div class="watchbox">${watch}</div>
-    </div>
+    ${sec(isTest?"Bonnes pratiques statistiques":"Bonnes pratiques de préparation — à maîtriser",
+      `<p class="bpintro">${isTest?"Valables pour tout test : le sérieux d'un ingénieur se joue autant ici que dans le choix du test.":"Communes à (presque) tous les modèles. C'est l'étape qui représente 90 % du travail — dépliez et vérifiez chaque point sur vos données."}</p>
+      ${renderBP(isTest?"stats":"ml")}`)}
+
+    ${sec(isTest?"Vigilance propre à ce test":"Vigilance propre à ce modèle", `<div class="watchbox">${watch}</div>`)}
+
+    ${rel? sec("Situations liées", `<p class="bpintro">Les cas du mode entraînement où cette fiche est la réponse attendue, ou une réponse acceptable.</p>
+      <div class="rellist">${rel}</div>`) : ""}
+
+    ${kg? sec("Exemple réel (Kaggle)", `<div class="kglist">${kg}</div>`) : ""}
   </div>`;
 }
 
@@ -779,8 +834,14 @@ function jump(i){
   const top=stack[stack.length-1]; setTheme(top.color||DEFAULT_THEME);
   paint(renderNode(currentId()));
 }
-function detail(mid){ detailFrom=currentId(); paint(detailScreen(mid)); }
+function detail(mid){ detailFrom=currentId(); detailTrail=[mid]; paint(detailScreen(mid)); }
 function toResults(){ paint(renderNode(detailFrom)); }
+/* lien « Pourquoi pas les autres ? » : ouvre l'alternative, Retour revient à la fiche d'avant */
+function seeAlt(mid){ detailTrail.push(mid); paint(detailScreen(mid)); }
+function detailBack(){
+  if(detailTrail.length>1){ detailTrail.pop(); paint(detailScreen(detailTrail[detailTrail.length-1])); }
+  else toResults();
+}
 function home(){ P=null; paint(landing()); }
 
 /* ---------- Contrôles du mode pratique ---------- */
@@ -870,7 +931,8 @@ stage.addEventListener("click", e=>{
   else if(a==="home") home();
   else if(a==="jump") jump(+el.dataset.i);
   else if(a==="detail") detail(el.dataset.m);
-  else if(a==="toresults") toResults();
+  else if(a==="dback") detailBack();
+  else if(a==="alt") seeAlt(el.dataset.m);
   else if(a==="tree") openTree(+el.dataset.i);
   else if(a==="practice"){ setTheme(DEFAULT_THEME); paint(practiceSetup()); }
   else if(a==="practiceGo") practiceStart();

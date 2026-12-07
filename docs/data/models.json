@@ -15,6 +15,46 @@
       "Les variables très corrélées entre elles (multicolinéarité) rendent les coefficients instables.",
       "Un seul outil extrême peut tirer toute la droite : inspectez les résidus.",
       "Ne sur-interprétez pas la causalité : un coefficient significatif reste une corrélation."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "linreg_reg",
+        "raison": "À préférer avec beaucoup de variables ou de la colinéarité : il stabilise les coefficients. En contrepartie, plus de p-values classiques."
+      },
+      {
+        "alt": "gbm",
+        "raison": "Plus précis si les relations sont non linéaires, mais l'effet d'une variable ne se lit plus en un coefficient."
+      },
+      {
+        "alt": "poisson",
+        "raison": "Pour une cible de comptage (0, 1, 2…), l'OLS peut prédire des valeurs négatives."
+      },
+      {
+        "alt": "quantile",
+        "raison": "Pour prédire une médiane ou un intervalle, et résister aux valeurs extrêmes de la cible."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "sm.add_constant(X)",
+        "depart": "toujours",
+        "effet": "Ajoute l'ordonnée à l'origine. Sans elle, la droite passe par 0 et les coefficients sont biaisés."
+      },
+      {
+        "param": "cov_type",
+        "depart": "\"nonrobust\"",
+        "effet": "\"HC3\" si la dispersion des résidus varie (hétéroscédasticité) : mêmes coefficients, p-values plus honnêtes."
+      },
+      {
+        "param": "cov_type=\"cluster\"",
+        "depart": "cov_kwds={\"groups\": id}",
+        "effet": "Plusieurs lignes par client ou par magasin : sans cela, les p-values sont trop optimistes."
+      },
+      {
+        "param": "formule (smf.ols)",
+        "depart": "\"y ~ x1 + C(region)\"",
+        "effet": "Écrit le modèle en clair et encode les catégorielles avec C(). Import : statsmodels.formula.api as smf."
+      }
     ]
   },
   "linreg_reg": {
@@ -33,13 +73,49 @@
       "Oublier le scaling fausse complètement la pénalité.",
       "Lasso peut éliminer arbitrairement l'une de deux variables corrélées : ne lisez pas ça comme 'inutile'.",
       "Mettez le scaler DANS le pipeline pour qu'il s'ajuste sur chaque fold, sans fuite."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "linreg",
+        "raison": "Peu de variables, peu corrélées, et besoin de p-values sur les coefficients : l'OLS suffit et se lit mieux."
+      },
+      {
+        "alt": "gbm",
+        "raison": "Meilleur si les relations sont non linéaires ou les interactions nombreuses. Moins lisible et plus long à régler."
+      },
+      {
+        "alt": "rf",
+        "raison": "Capte les non-linéarités sans réglage, mais n'extrapole pas au-delà des valeurs vues et ne donne pas d'effet par variable."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "alphas",
+        "depart": "np.logspace(-3, 3, 13)",
+        "effet": "Grille de pénalités testées en validation croisée. Si l'alpha retenu est au bord de la grille, élargissez-la."
+      },
+      {
+        "param": "l1_ratio (ElasticNetCV)",
+        "depart": "[0.1, 0.5, 0.9, 1]",
+        "effet": "Dosage entre Lasso et Ridge : 1 = Lasso pur (sélection), proche de 0 = Ridge (stabilité)."
+      },
+      {
+        "param": "cv",
+        "depart": "5",
+        "effet": "Nombre de plis pour choisir alpha. Pour RidgeCV, None utilise un leave-one-out très rapide."
+      },
+      {
+        "param": "max_iter (Lasso, ElasticNet)",
+        "depart": "1000 → 10000",
+        "effet": "À augmenter si un avertissement de non-convergence apparaît."
+      }
     ]
   },
   "gbm": {
     "name": "Gradient Boosting (LightGBM / XGBoost)",
     "fam": "Ensemble · Boosting",
     "prefer": "Le choix par défaut sur données tabulaires : capte non-linéarités et interactions, très performant, peu sensible à l'échelle.",
-    "code": "import lightgbm as lgb\n\nmodel = lgb.LGBMClassifier(          # ou LGBMRegressor\n    n_estimators=2000, learning_rate=0.03,\n    num_leaves=31, subsample=0.8, colsample_bytree=0.8)\n\nmodel.fit(X_train, y_train,\n          eval_set=[(X_val, y_val)],\n          callbacks=[lgb.early_stopping(100)])  # arrête au bon moment",
+    "code": "import lightgbm as lgb\n\nmodel = lgb.LGBMClassifier(          # ou LGBMRegressor\n    n_estimators=2000, learning_rate=0.03,\n    num_leaves=31, subsample=0.8, subsample_freq=1,\n    colsample_bytree=0.8)\n\nmodel.fit(X_train, y_train,\n          eval_set=[(X_val, y_val)],\n          callbacks=[lgb.early_stopping(100)])  # arrête au bon moment",
     "steps": [
       "Split train / validation / test.",
       "Valeurs manquantes : LightGBM/XGBoost les gèrent nativement, imputation optionnelle.",
@@ -52,6 +128,60 @@
       "Sans early stopping, il sur-apprend en empilant trop d'arbres.",
       "Target/mean encoding = risque de fuite : recalculez-le DANS chaque fold.",
       "Classes déséquilibrées : ajustez scale_pos_weight / class_weight et choisissez la bonne métrique."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "rf",
+        "raison": "Plus robuste sans réglage, mais moins précis qu'un boosting bien réglé."
+      },
+      {
+        "alt": "catboost",
+        "raison": "Meilleur avec beaucoup de variables catégorielles à nombreuses modalités : il les encode sans fuite. Plus lent sur gros volume."
+      },
+      {
+        "alt": "logreg",
+        "raison": "Interprétable et rapide, mais rate les non-linéarités et les interactions. Gardez-la comme baseline à battre."
+      },
+      {
+        "alt": "linreg_reg",
+        "raison": "Même rôle en régression : une baseline lisible, que le boosting doit battre pour justifier sa complexité."
+      },
+      {
+        "alt": "mlp",
+        "raison": "Rarement meilleur sur du tabulaire, et demande scaling et réglages fins. À tenter sur très gros volume."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "n_estimators",
+        "depart": "2000 + early_stopping(100)",
+        "effet": "Mettez une valeur haute : l'early stopping choisit le bon nombre d'arbres sur la validation."
+      },
+      {
+        "param": "learning_rate",
+        "depart": "0.03 à 0.1",
+        "effet": "Plus bas = plus stable, mais il faut plus d'arbres."
+      },
+      {
+        "param": "num_leaves",
+        "depart": "31",
+        "effet": "Plus haut = modèle plus complexe, risque de sur-apprentissage."
+      },
+      {
+        "param": "min_child_samples",
+        "depart": "20",
+        "effet": "Plus haut = feuilles plus grosses, modèle plus prudent. Montez-le sur données bruitées."
+      },
+      {
+        "param": "subsample, subsample_freq",
+        "depart": "0.8 et 1",
+        "effet": "Chaque arbre voit 80 % des lignes. Sans subsample_freq=1, subsample n'a aucun effet."
+      },
+      {
+        "param": "colsample_bytree",
+        "depart": "0.8",
+        "effet": "Chaque arbre voit 80 % des variables : moins de variance, entraînement plus rapide."
+      }
     ]
   },
   "rf": {
@@ -70,6 +200,51 @@
       "L'importance des variables par défaut est biaisée vers la haute cardinalité : préférez l'importance par permutation.",
       "Moins fin qu'un gradient boosting bien réglé.",
       "Peut consommer beaucoup de mémoire avec de très gros n_estimators."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "gbm",
+        "raison": "Plus précis une fois réglé, et souvent plus rapide sur gros volume. Demande plus de soin contre le sur-apprentissage."
+      },
+      {
+        "alt": "dtree",
+        "raison": "Un seul arbre se lit comme des règles, mais il est instable et moins précis. La forêt en moyenne des centaines."
+      },
+      {
+        "alt": "logreg",
+        "raison": "Plus simple, interprétable, avec des probabilités mieux calibrées. Mais rate les non-linéarités."
+      },
+      {
+        "alt": "linreg_reg",
+        "raison": "En régression, il prolonge une tendance au-delà des valeurs vues. Une forêt ne sait pas extrapoler."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "n_estimators",
+        "depart": "300 à 500",
+        "effet": "Plus d'arbres = résultats plus stables, sans sur-apprentissage, mais plus lent. Au-delà de 500, le gain est faible."
+      },
+      {
+        "param": "max_features",
+        "depart": "\"sqrt\" (classification), 1.0 (régression)",
+        "effet": "Part des variables tirées à chaque nœud. Plus bas = arbres plus différents ; en régression, essayez 0.3 à 0.5."
+      },
+      {
+        "param": "min_samples_leaf",
+        "depart": "1 à 5",
+        "effet": "Plus haut = feuilles plus grosses, prédictions plus lisses, moins de mémoire."
+      },
+      {
+        "param": "class_weight",
+        "depart": "\"balanced_subsample\" si classes rares",
+        "effet": "Donne plus de poids à la classe rare, recalculé dans chaque échantillon bootstrap."
+      },
+      {
+        "param": "oob_score",
+        "depart": "True",
+        "effet": "Score out-of-bag : une estimation de la performance sans jeu de validation séparé."
+      }
     ]
   },
   "catboost": {
@@ -88,6 +263,52 @@
       "Plus lent que LightGBM sur de très gros volumes.",
       "Vérifiez que cat_features pointe les bonnes colonnes, sinon elles sont traitées comme numériques.",
       "Comme tout boosting : surveillez le sur-apprentissage."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "gbm",
+        "raison": "LightGBM est plus rapide sur gros volume, surtout quand les variables sont numériques."
+      },
+      {
+        "alt": "rf",
+        "raison": "Plus simple et robuste, mais moins précis, et le catégoriel est à encoder vous-même."
+      },
+      {
+        "alt": "logreg",
+        "raison": "Baseline interprétable, mais il faut encoder les catégories (one-hot) et elle rate les interactions."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "iterations, early_stopping_rounds",
+        "depart": "2000 et 100",
+        "effet": "Une valeur haute, et l'arrêt anticipé choisit le bon nombre d'arbres sur eval_set."
+      },
+      {
+        "param": "learning_rate",
+        "depart": "0.03 à 0.1",
+        "effet": "Laissé vide, CatBoost le fixe automatiquement selon le nombre d'itérations."
+      },
+      {
+        "param": "depth",
+        "depart": "6",
+        "effet": "Profondeur des arbres, de 4 à 10. Plus haut = plus complexe et plus lent."
+      },
+      {
+        "param": "l2_leaf_reg",
+        "depart": "3",
+        "effet": "Pénalité L2. Plus haut = modèle plus prudent, utile sur petit jeu ou données bruitées."
+      },
+      {
+        "param": "cat_features",
+        "depart": "liste des colonnes catégorielles",
+        "effet": "Indispensable : sans elle, CatBoost refuse les colonnes texte, et traite les codes entiers comme des nombres."
+      },
+      {
+        "param": "auto_class_weights",
+        "depart": "\"Balanced\" si classes rares",
+        "effet": "Donne plus de poids à la classe rare en classification."
+      }
     ]
   },
   "logreg": {
@@ -106,6 +327,51 @@
       "Ne capte que des frontières linéaires : sous-performe sur des relations complexes.",
       "Le scaling est nécessaire pour une convergence et une régularisation correctes.",
       "Le seuil 0.5 par défaut n'est pas toujours optimal : ajustez-le selon le coût des erreurs."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "gbm",
+        "raison": "Plus précis sur des relations non linéaires et des interactions, mais moins lisible."
+      },
+      {
+        "alt": "rf",
+        "raison": "Capte les non-linéarités sans réglage, mais n'a pas de coefficients, et ses probabilités sont moins bien calibrées."
+      },
+      {
+        "alt": "dtree",
+        "raison": "Des règles lisibles par le métier, mais instables et moins précises."
+      },
+      {
+        "alt": "svm",
+        "raison": "Bon sur petits jeux avec une frontière non linéaire, mais pas de probabilités fiables sans calibration."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "C",
+        "depart": "1.0",
+        "effet": "Inverse de la régularisation. Plus bas = coefficients plus petits, modèle plus prudent. Réglez-le en validation croisée (LogisticRegressionCV)."
+      },
+      {
+        "param": "l1_ratio",
+        "depart": "0 (pénalité Ridge)",
+        "effet": "1 = Lasso, qui met des coefficients à zéro (avec solver=\"saga\" ou \"liblinear\"). Remplace penalty, déprécié depuis scikit-learn 1.8."
+      },
+      {
+        "param": "class_weight",
+        "depart": "\"balanced\" si classes rares",
+        "effet": "Plus de poids aux erreurs sur la classe rare. Les probabilités sont alors décalées : ne les lisez plus comme des fréquences."
+      },
+      {
+        "param": "max_iter",
+        "depart": "1000",
+        "effet": "À augmenter si scikit-learn signale une non-convergence (souvent : variables non mises à l'échelle)."
+      },
+      {
+        "param": "seuil de décision",
+        "depart": "0.5",
+        "effet": "Choisissez-le selon le coût des erreurs, sur la validation (TunedThresholdClassifierCV), jamais sur le test."
+      }
     ]
   },
   "dtree": {
@@ -178,6 +444,47 @@
       "Ajuster le vectoriseur sur tout le corpus (train+test) = fuite.",
       "Ignore l'ordre et le sens profond des mots (sac de mots).",
       "Vocabulaire énorme = matrice creuse très large : gardez min_df raisonnable."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "transformer",
+        "raison": "Meilleur quand le sens fin compte (négation, ironie) et que vous avez des milliers d'exemples. Bien plus coûteux à entraîner et à servir."
+      },
+      {
+        "alt": "naivebayes",
+        "raison": "Encore plus rapide et bon sur très peu de données, mais plafonne plus bas, avec des probabilités mal calibrées."
+      },
+      {
+        "alt": "tfidf_ridge",
+        "raison": "Même recette pour une cible numérique (une note, un score)."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "ngram_range",
+        "depart": "(1, 2)",
+        "effet": "Ajoute les paires de mots (« pas bon »). (1, 3) aide rarement et grossit le vocabulaire."
+      },
+      {
+        "param": "min_df",
+        "depart": "2 à 5",
+        "effet": "Ignore les mots trop rares : moins de bruit, matrice plus petite."
+      },
+      {
+        "param": "max_df",
+        "depart": "0.9",
+        "effet": "Ignore les mots présents presque partout : une alternative à une liste de mots vides."
+      },
+      {
+        "param": "sublinear_tf",
+        "depart": "True",
+        "effet": "Remplace la fréquence par 1 + log(fréquence) : un mot répété 10 fois ne pèse pas 10 fois plus."
+      },
+      {
+        "param": "C",
+        "depart": "1 à 10",
+        "effet": "Régularisation de la logistique, à régler en validation croisée."
+      }
     ]
   },
   "tfidf_ridge": {
@@ -229,6 +536,47 @@
       "Gourmand en calcul et en données étiquetées.",
       "Un fine-tuning trop long sur peu de données sur-apprend vite.",
       "Baseline TF-IDF d'abord : le gain ne justifie pas toujours le coût."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "tfidf_logreg",
+        "raison": "À essayer d'abord : en quelques minutes et sans GPU, une baseline souvent proche."
+      },
+      {
+        "alt": "naivebayes",
+        "raison": "Très peu de données étiquetées et besoin d'un résultat immédiat : simple et rapide, mais plus grossier."
+      },
+      {
+        "alt": "tfidf_ridge",
+        "raison": "Pour une cible numérique, la baseline à battre avant d'investir dans un fine-tuning."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "modèle pré-entraîné",
+        "depart": "\"camembert-base\" (français)",
+        "effet": "Choisissez un modèle entraîné dans la langue de vos textes. Une version distillée, plus petite, est plus rapide pour une perte souvent faible."
+      },
+      {
+        "param": "learning_rate",
+        "depart": "2e-5 à 5e-5",
+        "effet": "Trop haut, le modèle oublie son pré-entraînement ; trop bas, il apprend lentement."
+      },
+      {
+        "param": "num_train_epochs",
+        "depart": "2 à 4",
+        "effet": "Au-delà, il sur-apprend vite. Évaluez à chaque époque et gardez le meilleur (load_best_model_at_end=True)."
+      },
+      {
+        "param": "per_device_train_batch_size",
+        "depart": "16 ou 32",
+        "effet": "Limité par la mémoire du GPU : descendez à 8 si elle sature."
+      },
+      {
+        "param": "max_length (tokenizer)",
+        "depart": "128 à 256",
+        "effet": "Au-delà, le texte est tronqué. Plus long = plus lent : regardez d'abord la longueur de vos textes."
+      }
     ]
   },
   "cnn_transfer": {
@@ -403,6 +751,46 @@
       "Une p-value ne mesure pas l'ampleur de l'effet, seulement sa significativité.",
       "Sur petit échantillon non normal, passez au Mann-Whitney.",
       "Multiplier les tests gonfle les faux positifs : corrigez (Bonferroni)."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "mannwhitney",
+        "raison": "Sans hypothèse de normalité : à préférer sur petits échantillons asymétriques ou avec des valeurs extrêmes."
+      },
+      {
+        "alt": "ttest_paired",
+        "raison": "Si les mêmes sujets sont mesurés deux fois, les groupes ne sont pas indépendants. Le test apparié est alors plus juste et plus puissant."
+      },
+      {
+        "alt": "anova",
+        "raison": "Pour trois groupes ou plus. Enchaîner des tests t par paires gonfle les faux positifs."
+      },
+      {
+        "alt": "prop_ztest",
+        "raison": "Si la variable vaut 0 ou 1 (converti ou non), comparez des taux avec le test z de proportions."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "equal_var",
+        "depart": "False (Welch)",
+        "effet": "True suppose des variances égales (Student classique). Welch reste juste dans les deux cas. Attention : scipy met True par défaut."
+      },
+      {
+        "param": "alternative",
+        "depart": "\"two-sided\"",
+        "effet": "\"greater\" ou \"less\" pour un test unilatéral, seulement si le sens est décidé avant l'expérience."
+      },
+      {
+        "param": "trim",
+        "depart": "0",
+        "effet": "0.1 ou 0.2 donne le test de Yuen sur moyennes tronquées : robuste aux valeurs extrêmes."
+      },
+      {
+        "param": "nan_policy",
+        "depart": "\"propagate\"",
+        "effet": "Avec des NaN, la p-value vaut NaN. \"omit\" les ignore, mais cherchez d'abord pourquoi ils manquent."
+      }
     ]
   },
   "mannwhitney": {
@@ -421,6 +809,41 @@
       "Teste un décalage de distribution, pas exactement les moyennes.",
       "Moins puissant que le test t quand les données SONT réellement normales.",
       "Sensible à des formes de distribution très différentes entre groupes."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "ttest_ind",
+        "raison": "Plus puissant si les données sont à peu près normales, ou si les groupes sont grands. Il compare les moyennes, plus faciles à expliquer."
+      },
+      {
+        "alt": "wilcoxon",
+        "raison": "Pour des mesures appariées (mêmes sujets avant/après). Mann-Whitney suppose deux groupes indépendants."
+      },
+      {
+        "alt": "kruskal",
+        "raison": "Pour trois groupes ou plus : c'est la généralisation de Mann-Whitney."
+      },
+      {
+        "alt": "ks_test",
+        "raison": "Détecte toute différence de forme (dispersion, queues). Moins puissant pour un simple décalage."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "alternative",
+        "depart": "\"two-sided\"",
+        "effet": "\"greater\" teste si le premier groupe tend vers des valeurs plus grandes. À fixer avant de voir les données."
+      },
+      {
+        "param": "method",
+        "depart": "\"auto\"",
+        "effet": "Exact si un groupe a 8 valeurs ou moins et aucun ex-æquo, approximation normale sinon. Sur petit échantillon avec ex-æquo, stats.PermutationMethod() donne une p-value exacte."
+      },
+      {
+        "param": "use_continuity",
+        "depart": "True",
+        "effet": "Correction de continuité, active seulement avec l'approximation normale. Gardez la valeur par défaut."
+      }
     ]
   },
   "ttest_paired": {
@@ -530,6 +953,41 @@
       "Effectifs attendus faibles (<5) : passez au test exact de Fisher.",
       "Un lien significatif n'implique pas une causalité.",
       "Ne s'applique qu'à des variables catégorielles, pas continues."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "fisher",
+        "raison": "À utiliser quand un effectif attendu est inférieur à 5 (regardez expected). Sinon, le χ² suffit et gère les grands tableaux."
+      },
+      {
+        "alt": "mcnemar",
+        "raison": "Pour des réponses appariées (les mêmes personnes avant/après). Le χ² suppose des observations indépendantes."
+      },
+      {
+        "alt": "prop_ztest",
+        "raison": "Sur un 2×2 qui compare deux taux, même p-value, avec en plus le sens de l'écart. Le χ² accepte n'importe quelle taille de tableau."
+      },
+      {
+        "alt": "gof_chi2",
+        "raison": "Compare UNE variable à une répartition attendue. Le χ² d'indépendance croise DEUX variables."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "correction",
+        "depart": "True",
+        "effet": "Correction de Yates, appliquée seulement aux tableaux 2×2. Elle rend le test plus prudent ; avec False, vous retrouvez le test z de proportions."
+      },
+      {
+        "param": "lambda_",
+        "depart": "None (Pearson)",
+        "effet": "\"log-likelihood\" donne le test G, équivalent sur grands effectifs."
+      },
+      {
+        "param": "method",
+        "depart": "None (approximation χ²)",
+        "effet": "stats.PermutationMethod() calcule la p-value par permutation, sans approximation. Utile si des effectifs attendus sont faibles. Exige correction=False."
+      }
     ]
   },
   "fisher": {
@@ -669,6 +1127,41 @@
       "'contamination' influence directement le nombre d'anomalies détectées.",
       "Sans étiquettes, la validation reste qualitative : inspectez les cas.",
       "Peut confondre 'rare' et 'anormal' : le contexte tranche."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "zscore_iqr",
+        "raison": "Suffit pour une seule variable : simple et explicable. Ne voit pas les anomalies qui naissent d'une combinaison de variables."
+      },
+      {
+        "alt": "lof",
+        "raison": "Repère les anomalies locales (un point isolé dans une zone dense). Plus lent, et sensible au choix de n_neighbors."
+      },
+      {
+        "alt": "ocsvm",
+        "raison": "Utile si vous avez des données saines pour apprendre le normal. Sensible au scaling et lent sur gros volume."
+      },
+      {
+        "alt": "autoencoder",
+        "raison": "Pour des données complexes et volumineuses (capteurs, images). Bien plus long à mettre au point."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "contamination",
+        "depart": "\"auto\", ou le taux connu",
+        "effet": "Part d'anomalies attendue : elle fixe le seuil qui renvoie -1. Si vous ne la connaissez pas, classez plutôt par score."
+      },
+      {
+        "param": "n_estimators",
+        "depart": "100 à 300",
+        "effet": "Plus d'arbres = scores plus stables d'un lancement à l'autre."
+      },
+      {
+        "param": "max_samples",
+        "depart": "\"auto\" (256 lignes)",
+        "effet": "Taille de l'échantillon par arbre. 256 suffit souvent, même sur des millions de lignes."
+      }
     ]
   },
   "ocsvm": {
@@ -845,6 +1338,41 @@
       "Effectifs faibles → test exact de Fisher.",
       "Ne regardez pas le résultat avant la fin de l'expérience (le 'peeking' gonfle les faux positifs).",
       "Significatif ≠ impact business : mesurez l'ampleur de l'effet."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "fisher",
+        "raison": "Exact, donc fiable sur petits effectifs (moins de 5 conversions attendues dans un groupe). Au-delà, il est plus conservateur et n'apporte rien."
+      },
+      {
+        "alt": "chi2",
+        "raison": "Sur un tableau 2×2, le χ² sans correction donne la même p-value (χ² = z²). Le test z donne en plus le sens de l'écart et permet un test unilatéral."
+      },
+      {
+        "alt": "binomial",
+        "raison": "Pour comparer UN taux à une valeur de référence sur peu d'observations, le test binomial exact est plus juste."
+      },
+      {
+        "alt": "ttest_ind",
+        "raison": "Fait pour des valeurs continues (panier moyen, durée). Pour un taux de conversion, le test z est l'outil direct."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "alternative",
+        "depart": "\"two-sided\"",
+        "effet": "\"larger\" teste si le premier groupe convertit plus que le second. N'utilisez l'unilatéral que s'il est décidé avant l'expérience."
+      },
+      {
+        "param": "value",
+        "depart": "None (écart nul)",
+        "effet": "Un seul groupe : le taux de référence, obligatoire. Deux groupes : l'écart supposé sous H0, 0 par défaut."
+      },
+      {
+        "param": "prop_var",
+        "depart": "False",
+        "effet": "Avec un seul groupe, passez prop_var=value : la variance est calculée sous H0, comme dans le test classique. Avec deux groupes, la proportion commune est déjà utilisée."
+      }
     ]
   },
   "ttest_1samp": {
@@ -1084,6 +1612,42 @@
       "Bibliothèque lifelines.",
       "Gère la censure à droite ; d'autres censures demandent d'autres méthodes.",
       "Descriptif : ne quantifie pas l'effet de variables (voir Cox)."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "logrank",
+        "raison": "Pour TESTER si deux courbes diffèrent. Kaplan-Meier les estime et les trace : on utilise souvent les deux ensemble."
+      },
+      {
+        "alt": "coxph",
+        "raison": "Pour mesurer l'effet de plusieurs variables à la fois (hazard ratios). Kaplan-Meier ne fait que comparer des groupes."
+      },
+      {
+        "alt": "linreg",
+        "raison": "Une régression sur les durées ignore la censure : les sujets encore suivis comptent comme terminés, et les durées sont sous-estimées."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "event_observed",
+        "depart": "colonne 0/1",
+        "effet": "1 = événement observé, 0 = censuré. Sans elle, tous les sujets sont supposés arrivés à l'événement : la survie est sous-estimée."
+      },
+      {
+        "param": "alpha",
+        "depart": "0.05",
+        "effet": "Niveau de l'intervalle de confiance (0.05 = 95 %), affiché en bande autour de la courbe."
+      },
+      {
+        "param": "entry",
+        "depart": "None",
+        "effet": "Date d'entrée si des sujets arrivent en cours de suivi (troncature à gauche). Sans elle, la survie au début est surestimée."
+      },
+      {
+        "param": "at_risk_counts",
+        "depart": "True (dans plot_survival_function)",
+        "effet": "Affiche sous la courbe le nombre de sujets encore suivis. En fin de courbe, peu de sujets = estimation fragile."
+      }
     ]
   },
   "coxph": {
@@ -1101,6 +1665,42 @@
       "Hypothèse clé : risques proportionnels dans le temps (à tester).",
       "Interprétez des hazard ratios, pas des probabilités directes.",
       "Attention à la colinéarité entre covariables."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "kaplan",
+        "raison": "Pour décrire la survie d'un ou de quelques groupes, sans covariable. Commencez par là pour visualiser."
+      },
+      {
+        "alt": "logrank",
+        "raison": "Compare des groupes, sans ajuster sur d'autres variables ni chiffrer l'effet."
+      },
+      {
+        "alt": "logreg",
+        "raison": "Une classification « parti / resté » ignore QUAND l'événement arrive, et traite les censurés comme des non-événements."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "penalizer",
+        "depart": "0.0 → 0.01 à 0.1",
+        "effet": "Régularise les coefficients. Utile avec beaucoup de variables, de la colinéarité, ou si l'ajustement ne converge pas."
+      },
+      {
+        "param": "l1_ratio",
+        "depart": "0.0",
+        "effet": "Avec un penalizer, 1.0 = Lasso : met des coefficients à zéro pour sélectionner les variables."
+      },
+      {
+        "param": "strata",
+        "depart": "None",
+        "effet": "Une variable qui viole les risques proportionnels (voir cph.check_assumptions(df)) passe en strate : un risque de base par groupe, sans hazard ratio pour elle."
+      },
+      {
+        "param": "robust",
+        "depart": "False",
+        "effet": "True donne des erreurs-types robustes (sandwich), conseillées avec des poids (weights_col)."
+      }
     ]
   },
   "logrank": {
