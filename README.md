@@ -8,7 +8,7 @@ Trouver la bonne méthode, test statistique ou modèle, selon la situation : ave
 ## Avancement
 
 - [ ] Boussole v1 en ligne (7 déc.)
-- [ ] Données en JSON et 4 corrections (8 déc.)
+- [x] Données en JSON et 4 corrections (8 déc.)
 - [ ] Boussole v2 : 3 nouvelles branches, 17 nouvelles fiches, recherche (14 déc.)
 - [ ] 5 exercices Kaggle corrigés (24 déc.)
 - [ ] Agent v0 évalué sur les situations (31 déc.)
@@ -32,4 +32,11 @@ Le site lit ses données dans `docs/data/`, ce qu'un navigateur refuse sur un si
 cd docs
 python -m http.server
 # puis ouvrir http://localhost:8000
+```
+
+## Vérifier avant de publier
+
+```bash
+python outils/valider.py        # cohérence des données (arbre, fiches, situations)
+python outils/tester_site.py    # le site dans un navigateur (pip install playwright)
 ```
