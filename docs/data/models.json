@@ -1465,7 +1465,7 @@
     "name": "Analyse discriminante quadratique (QDA)",
     "fam": "Classification · Probabiliste",
     "prefer": "Comme la LDA mais SANS supposer une covariance commune aux classes : frontières courbes, utile quand les classes ont des dispersions différentes.",
-    "code": "from sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis\n\nmodel = QuadraticDiscriminantAnalysis()\nmodel.fit(X_train, y_train)\nproba = model.predict_proba(X_test)",
+    "code": "from sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis\n\nmodel = make_pipeline(StandardScaler(),   # évite une covariance jugée dégénérée\n                      QuadraticDiscriminantAnalysis())\nmodel.fit(X_train, y_train)\nproba = model.predict_proba(X_test)",
     "steps": [
       "Split train / test.",
       "Imputez et encodez.",
@@ -1475,7 +1475,8 @@
     "watch": [
       "Beaucoup de paramètres : sur-apprend en haute dimension ou sur petites classes.",
       "Suppose des features ~gaussiennes.",
-      "Instable si une classe a trop peu d'exemples."
+      "Instable si une classe a trop peu d'exemples.",
+      "Variables d'échelles très différentes (une densité à 0,99…) : sans standardisation, scikit-learn peut juger la covariance dégénérée et refuser l'ajustement."
     ]
   },
   "gpr": {

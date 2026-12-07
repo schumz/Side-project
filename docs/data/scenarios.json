@@ -201,7 +201,7 @@
       "Inspecter les variables sélectionnées (coefficients non nuls)",
       "Évaluer par validation croisée répétée"
     ],
-    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LassoCV\nfrom sklearn.model_selection import cross_val_score, RepeatedKFold\n\ndf = pd.read_csv(\"donnees.csv\")            # gene_0001 ... gene_5000, score\nX = df.filter(like=\"gene_\"); y = df[\"score\"]\nprint(\"dimensions:\", X.shape)              # 1. p >> n\n\n# 2-4. Standardisation + Lasso (sélection L1), alpha réglé en CV répétée\ncv = RepeatedKFold(n_splits=5, n_repeats=3, random_state=42)\nmodel = make_pipeline(StandardScaler(), LassoCV(cv=cv, n_alphas=100, random_state=42))\nmodel.fit(X, y)\n\n# 5. Gènes sélectionnés (coefficients non nuls)\ncoef = pd.Series(model[-1].coef_, index=X.columns)\nprint(\"gènes retenus:\", int((coef != 0).sum()))\n\n# 6. Performance honnête en CV répétée\nprint(\"R² =\", cross_val_score(model, X, y, cv=cv, scoring=\"r2\").mean())"
+    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LassoCV\nfrom sklearn.model_selection import cross_val_score, RepeatedKFold\n\ndf = pd.read_csv(\"donnees.csv\")            # gene_0001 ... gene_5000, score\nX = df.filter(like=\"gene_\"); y = df[\"score\"]\nprint(\"dimensions:\", X.shape)              # 1. p >> n\n\n# 2-4. Standardisation + Lasso (sélection L1), alpha réglé en CV répétée\ncv = RepeatedKFold(n_splits=5, n_repeats=3, random_state=42)\nmodel = make_pipeline(StandardScaler(), LassoCV(cv=cv, random_state=42))\nmodel.fit(X, y)\n\n# 5. Gènes sélectionnés (coefficients non nuls)\ncoef = pd.Series(model[-1].coef_, index=X.columns)\nprint(\"gènes retenus:\", int((coef != 0).sum()))\n\n# 6. Performance honnête en CV répétée\nprint(\"R² =\", cross_val_score(model, X, y, cv=cv, scoring=\"r2\").mean())"
   },
   {
     "cat": "Régression",
@@ -1401,7 +1401,7 @@
       "Trier par score d'anormalité",
       "Inspecter et valider les cas remontés"
     ],
-    "code": "import pandas as pd\nfrom sklearn.ensemble import IsolationForest\n\ndf = pd.read_csv(\"donnees.csv\")            # cpu_%, ram_%, latence_ms, req_s\niso = IsolationForest(contamination=0.02, random_state=42).fit(df)\n\ndf[\"score\"] = iso.decision_function(df)    # plus bas = plus anormal\ndf[\"anomalie\"] = iso.predict(df) == -1\nprint(df.sort_values(\"score\").head())      # inspecter les cas remontés"
+    "code": "import pandas as pd\nfrom sklearn.ensemble import IsolationForest\n\ndf = pd.read_csv(\"donnees.csv\")            # cpu_%, ram_%, latence_ms, req_s\nX = df[[\"cpu_%\", \"ram_%\", \"latence_ms\", \"req_s\"]]\niso = IsolationForest(contamination=0.02, random_state=42).fit(X)\n\ndf[\"score\"] = iso.decision_function(X)     # plus bas = plus anormal\ndf[\"anomalie\"] = iso.predict(X) == -1\nprint(df.sort_values(\"score\").head())      # inspecter les cas remontés"
   },
   {
     "cat": "Anomalies",
@@ -1664,9 +1664,9 @@
         "pente",
         "couvert",
         "dist_mer",
-        "→ temp°C",
-        "→ humid%",
-        "→ press"
+        "temp",
+        "humid",
+        "press"
       ],
       "rows": [
         [
@@ -1707,7 +1707,7 @@
         ]
       ],
       "extra": [
-        "3 colonnes cibles à prédire en même temps (multi-output)",
+        "temp, humid, press : 3 colonnes cibles à prédire en même temps (multi-output)",
         "les cibles sont corrélées entre elles"
       ]
     },
@@ -1866,7 +1866,7 @@
       "Inspecter les biomarqueurs retenus (coefficients non nuls)",
       "Valider par validation croisée répétée"
     ],
-    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import cross_val_score, RepeatedStratifiedKFold\n\ndf = pd.read_csv(\"donnees.csv\")            # bio_0001 ... bio_1800, statut\nX = df.filter(like=\"bio_\"); y = (df[\"statut\"] == \"malade\").astype(int)\n\n# régression logistique pénalisée L1 : classe ET sélectionne\nmodel = make_pipeline(StandardScaler(),\n    LogisticRegression(penalty=\"l1\", solver=\"liblinear\", C=0.1, max_iter=2000))\nmodel.fit(X, y)\nprint(\"biomarqueurs retenus:\", int((model[-1].coef_[0] != 0).sum()))\n\ncv = RepeatedStratifiedKFold(n_splits=5, n_repeats=3, random_state=42)\nprint(\"AUC =\", cross_val_score(model, X, y, cv=cv, scoring=\"roc_auc\").mean())"
+    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import cross_val_score, RepeatedStratifiedKFold\n\ndf = pd.read_csv(\"donnees.csv\")            # bio_0001 ... bio_1800, statut\nX = df.filter(like=\"bio_\"); y = (df[\"statut\"] == \"malade\").astype(int)\n\n# régression logistique pénalisée L1 : classe ET sélectionne\nmodel = make_pipeline(StandardScaler(),\n    LogisticRegression(l1_ratio=1, solver=\"liblinear\", C=0.1, max_iter=2000))\nmodel.fit(X, y)\nprint(\"biomarqueurs retenus:\", int((model[-1].coef_[0] != 0).sum()))\n\ncv = RepeatedStratifiedKFold(n_splits=5, n_repeats=3, random_state=42)\nprint(\"AUC =\", cross_val_score(model, X, y, cv=cv, scoring=\"roc_auc\").mean())"
   },
   {
     "cat": "Clustering",
@@ -1986,7 +1986,7 @@
       "Comparer à la LDA",
       "Évaluer sur le test"
     ],
-    "code": "import pandas as pd\nfrom sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis, LinearDiscriminantAnalysis\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import accuracy_score\n\ndf = pd.read_csv(\"donnees.csv\")            # acidite, sucre, densite, classe\n# comparer la dispersion de chaque classe (covariances différentes ?)\nprint(df.groupby(\"classe\").cov())\n\nX = df.drop(columns=[\"classe\"]); y = df[\"classe\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25,\n                                          stratify=y, random_state=42)\n\nqda = QuadraticDiscriminantAnalysis().fit(X_tr, y_tr)   # covariance par classe\nlda = LinearDiscriminantAnalysis().fit(X_tr, y_tr)       # covariance commune\nprint(\"QDA:\", accuracy_score(y_te, qda.predict(X_te)))\nprint(\"LDA:\", accuracy_score(y_te, lda.predict(X_te)))"
+    "code": "import pandas as pd\nfrom sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis, LinearDiscriminantAnalysis\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import accuracy_score\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\n\ndf = pd.read_csv(\"donnees.csv\")            # acidite, sucre, densite, classe\n# comparer la dispersion de chaque classe (covariances différentes ?)\nprint(df.groupby(\"classe\").cov())\n\nX = df.drop(columns=[\"classe\"]); y = df[\"classe\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25,\n                                          stratify=y, random_state=42)\n\n# échelles très différentes (densité ~0,99) -> standardiser d'abord\nqda = make_pipeline(StandardScaler(), QuadraticDiscriminantAnalysis()).fit(X_tr, y_tr)  # covariance par classe\nlda = make_pipeline(StandardScaler(), LinearDiscriminantAnalysis()).fit(X_tr, y_tr)     # covariance commune\nprint(\"QDA:\", accuracy_score(y_te, qda.predict(X_te)))\nprint(\"LDA:\", accuracy_score(y_te, lda.predict(X_te)))"
   },
   {
     "cat": "Classification",
@@ -3462,7 +3462,7 @@
       "Suivre la validation (early stopping, GPU)",
       "Évaluer (F1 macro) et comparer à la baseline"
     ],
-    "code": "from transformers import (AutoTokenizer, AutoModelForSequenceClassification,\n                          Trainer, TrainingArguments)\nimport numpy as np\n\n# baseline TF-IDF d'abord (référence à battre), puis fine-tuning :\nmodel_name = \"camembert-base\"\ntok = AutoTokenizer.from_pretrained(model_name)\nmodel = AutoModelForSequenceClassification.from_pretrained(model_name, num_labels=4)\n\ndef encode(batch):\n    return tok(batch[\"message\"], truncation=True, padding=True)\n\n# dataset -> tokenisation -> Trainer (GPU, early stopping via callback)\nargs = TrainingArguments(\"out\", per_device_train_batch_size=16,\n                         num_train_epochs=3, evaluation_strategy=\"epoch\")\n# Trainer(model, args, train_dataset=..., eval_dataset=...).train()"
+    "code": "from transformers import (AutoTokenizer, AutoModelForSequenceClassification,\n                          Trainer, TrainingArguments)\nimport numpy as np\n\n# baseline TF-IDF d'abord (référence à battre), puis fine-tuning :\nmodel_name = \"camembert-base\"\ntok = AutoTokenizer.from_pretrained(model_name)\nmodel = AutoModelForSequenceClassification.from_pretrained(model_name, num_labels=4)\n\ndef encode(batch):\n    return tok(batch[\"message\"], truncation=True, padding=True)\n\n# dataset -> tokenisation -> Trainer (GPU, early stopping via callback)\nargs = TrainingArguments(\"out\", per_device_train_batch_size=16,\n                         num_train_epochs=3, eval_strategy=\"epoch\")\n# Trainer(model, args, train_dataset=..., eval_dataset=...).train()"
   },
   {
     "cat": "Clustering",
@@ -3575,29 +3575,29 @@
     "context": "Réduire une énorme matrice creuse TF-IDF de documents avant d'entraîner un classifieur.",
     "data": {
       "cols": [
-        "document",
-        "...(TF-IDF creux)"
+        "document_texte",
+        "categorie"
       ],
       "rows": [
         [
-          "doc_1",
-          "[0, 0, 0.4, 0, ...]"
+          "Le colis est arrivé abîmé, je demande un remboursement",
+          "litige"
         ],
         [
-          "doc_2",
-          "[0.2, 0, 0, 0, ...]"
+          "Comment changer l'adresse de livraison de ma commande ?",
+          "livraison"
         ],
         [
-          "doc_3",
-          "[0, 0.5, 0, 0, ...]"
+          "Ma carte a été débitée deux fois pour le même achat",
+          "paiement"
         ],
         [
-          "doc_4",
-          "[0, 0, 0, 0.3, ...]"
+          "Le livreur n'est jamais passé malgré le suivi",
+          "livraison"
         ]
       ],
       "extra": [
-        "matrice CREUSE (TF-IDF)",
+        "50 000 documents → TF-IDF : une matrice CREUSE de 30 000 colonnes",
         "la PCA classique ne convient pas"
       ]
     },
@@ -3613,7 +3613,7 @@
       "Enchaîner avec un classifieur",
       "Évaluer"
     ],
-    "code": "import pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.decomposition import TruncatedSVD\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.linear_model import LogisticRegression\n\ntextes = pd.read_csv(\"donnees.csv\")[\"document_texte\"]\n\n# TF-IDF (creux) -> TruncatedSVD (LSA, sans centrer) -> classifieur\nlsa = make_pipeline(TfidfVectorizer(min_df=5),\n                    TruncatedSVD(n_components=100, random_state=42))\nX_red = lsa.fit_transform(textes)\nprint(\"variance conservée:\", round(lsa[-1].explained_variance_ratio_.sum(), 3))"
+    "code": "import pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.decomposition import TruncatedSVD\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import f1_score\n\ndf = pd.read_csv(\"donnees.csv\")            # document_texte, categorie\nX_tr, X_te, y_tr, y_te = train_test_split(df[\"document_texte\"], df[\"categorie\"],\n                                          test_size=0.2, stratify=df[\"categorie\"],\n                                          random_state=42)\n\n# 1-4. TF-IDF (creux) -> TruncatedSVD (LSA, sans centrer) -> classifieur,\n#      le tout ajusté sur le train seulement (pas de fuite)\nmodel = make_pipeline(TfidfVectorizer(min_df=5),\n                      TruncatedSVD(n_components=100, random_state=42),\n                      LogisticRegression(max_iter=1000))\nmodel.fit(X_tr, y_tr)\nprint(\"variance conservée:\", round(model[1].explained_variance_ratio_.sum(), 3))\n\n# 5. évaluation sur le test\nprint(\"F1 macro =\", round(f1_score(y_te, model.predict(X_te), average=\"macro\"), 3))"
   },
   {
     "cat": "Réduction de dim.",
@@ -3625,37 +3625,43 @@
         "p000",
         "p001",
         "…",
-        "p063"
+        "p063",
+        "label"
       ],
       "rows": [
         [
           "0",
           "12",
           "…",
-          "3"
-        ],
-        [
-          "0",
-          "0",
-          "…",
-          "200"
-        ],
-        [
-          "8",
-          "30",
-          "…",
+          "3",
           "0"
         ],
         [
           "0",
           "0",
           "…",
-          "150"
+          "200",
+          "7"
+        ],
+        [
+          "8",
+          "30",
+          "…",
+          "0",
+          "3"
+        ],
+        [
+          "0",
+          "0",
+          "…",
+          "150",
+          "1"
         ]
       ],
       "extra": [
         "64 dimensions (pixels)",
-        "objectif : visualisation de groupes locaux"
+        "objectif : visualisation de groupes locaux",
+        "label : le chiffre (0 à 9), seulement pour colorer le graphique"
       ]
     },
     "answer": "tsne",
