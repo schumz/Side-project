@@ -113,5 +113,55 @@
         "Ne testez pas des hypothèses inventées après avoir vu les données (p-hacking)."
       ]
     }
+  ],
+  "llm": [
+    {
+      "ic": "🎯",
+      "t": "Mesurer avant de croire",
+      "items": [
+        "Constituez un <b>jeu de test étiqueté à la main</b> (50 à 200 cas) avant d'écrire le premier prompt.",
+        "Mesurez avec les métriques habituelles (F1, exactitude par champ, rappel@k) et comparez à une <b>baseline simple</b>.",
+        "Ne retouchez pas le prompt sur les cas qui servent au score final : gardez-en une partie de côté, comme un jeu de test classique.",
+        "Lisez les erreurs une par une : elles disent quoi préciser dans la consigne."
+      ]
+    },
+    {
+      "ic": "🔍",
+      "t": "Hallucinations",
+      "items": [
+        "Un LLM répond toujours, même quand il ne sait pas. Prévoyez une sortie <b>« inconnu »</b> ou <b>null</b>.",
+        "Vérifiez chaque réponse par le code : étiquette dans la liste, JSON conforme au schéma, valeur plausible.",
+        "Demandez de citer le passage source quand c'est possible : la réponse devient vérifiable."
+      ]
+    },
+    {
+      "ic": "💶",
+      "t": "Coût et latence",
+      "items": [
+        "Estimez le coût sur 100 textes avant de lancer tout le corpus : <b>tokens d'entrée et de sortie</b> × prix.",
+        "Commencez par le plus petit modèle qui atteint votre seuil de qualité.",
+        "Gardez en cache les réponses déjà obtenues, et traitez par lots quand l'attente est acceptable.",
+        "Prévoyez les erreurs de l'API (limite de débit, délai dépassé) : quelques nouvelles tentatives espacées."
+      ]
+    },
+    {
+      "ic": "🔒",
+      "t": "Données sensibles",
+      "items": [
+        "Tout texte envoyé à une API sort de votre système. Vérifiez ce que votre entreprise autorise.",
+        "Retirez ou masquez les données personnelles (noms, emails, numéros) quand la tâche n'en a pas besoin.",
+        "Pour des données confidentielles, un <b>modèle local</b> (Ollama, vLLM) évite tout envoi.",
+        "La clé d'API va dans <b>.env</b> ou dans un gestionnaire de secrets, jamais dans le code ni dans git."
+      ]
+    },
+    {
+      "ic": "🏷️",
+      "t": "Versionner le modèle et le prompt",
+      "items": [
+        "Notez la <b>version exacte</b> du modèle : un nom générique peut changer de modèle sans prévenir.",
+        "Gardez les prompts dans des fichiers suivis par git, avec le score obtenu par chaque version.",
+        "Relancez le jeu de test à chaque changement de modèle ou de prompt."
+      ]
+    }
   ]
 }

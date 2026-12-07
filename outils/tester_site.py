@@ -8,7 +8,8 @@ Prérequis : pip install playwright, et Google Chrome installé
 (sinon : python -m playwright install chromium).
 
 Vérifie : accueil, parcours d'une branche jusqu'à une fiche, liens entre fiches,
-rendu de toutes les fiches et de tous les nœuds, mind maps, une session
+rendu de toutes les fiches et de tous les nœuds, bonnes pratiques selon le
+type de fiche, mind maps, une session
 d'entraînement jusqu'à la note, affichage mobile, console sans erreur.
 """
 
@@ -29,6 +30,7 @@ DOCS = Path(__file__).resolve().parent.parent / "docs"
 TREE = json.loads((DOCS / "data/tree.json").read_text(encoding="utf-8"))
 MODELS = json.loads((DOCS / "data/models.json").read_text(encoding="utf-8"))
 SCENARIOS = json.loads((DOCS / "data/scenarios.json").read_text(encoding="utf-8"))
+BP = json.loads((DOCS / "data/bonnes_pratiques.json").read_text(encoding="utf-8"))
 ATTENTE = 450  # ms : la transition entre deux écrans dure 230 ms
 
 echecs, console = [], []
@@ -125,6 +127,20 @@ def main():
             for (const id of Object.keys(TREE)) { try { renderNode(id); } catch (e) { ko.push(id + " : " + e.message); } }
             return ko; }""")
         verif(not ko, f"{len(MODELS)} fiches et {len(TREE)} nœuds rendus sans erreur {ko[:3] if ko else ''}")
+
+        print("Bonnes pratiques selon le type de fiche")
+        par_type = {None: ("Bonnes pratiques de préparation", "ml"), "test": ("Bonnes pratiques statistiques", "stats"),
+                    "methode": ("Bonnes pratiques statistiques", "stats"), "llm": ("Bonnes pratiques avec un LLM", "llm")}
+        for kind, (titre, groupe) in par_type.items():
+            fiche = next((k for k, m in MODELS.items() if m.get("kind") == kind), None)
+            if fiche is None:
+                continue
+            rendu = page.evaluate("""id => { const d = document.createElement("div");
+                detailTrail = [id]; d.innerHTML = detailScreen(id);
+                return { titres: [...d.querySelectorAll(".sec>.st")].map(e => e.lastChild.textContent.trim()),
+                         groupes: d.querySelectorAll("details.bp").length }; }""", fiche)
+            verif(any(t.startswith(titre) for t in rendu["titres"]) and rendu["groupes"] == len(BP[groupe]),
+                  f"[{fiche}] « {titre} » ({len(BP[groupe])} groupes)")
 
         print("Parcours d'une branche jusqu'à une fiche, puis liens entre fiches")
         enrichies = [k for k, m in MODELS.items() if m.get("pourquoi_pas")]

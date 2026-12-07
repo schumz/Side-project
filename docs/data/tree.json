@@ -74,6 +74,13 @@
         "desc": "Suggérer, trouver des règles.",
         "color": "#5A6BB0",
         "next": "q_other"
+      },
+      {
+        "emoji": "🤖",
+        "label": "IA générative & LLM",
+        "desc": "Classer, extraire ou rechercher du texte avec un grand modèle de langue.",
+        "color": "#9B4DCA",
+        "next": "q_llm"
       }
     ]
   },
@@ -1424,6 +1431,87 @@
     "intro": "Plusieurs mesures par sujet : le modèle mixte donne à chaque sujet son propre niveau, au lieu de traiter chaque ligne comme indépendante.",
     "candidates": [
       "mixed_model"
+    ]
+  },
+  "q_llm": {
+    "type": "q",
+    "step": "IA générative",
+    "prompt": "Que voulez-vous faire ?",
+    "hint": "Un LLM démarre sans données d'entraînement, mais chaque texte a un coût. Sur de gros volumes bien étiquetés, un modèle classique reste souvent meilleur et bien moins cher.",
+    "options": [
+      {
+        "emoji": "🏷️",
+        "label": "Classer ou étiqueter du texte",
+        "desc": "Sentiment, thème, intention, tri de messages.",
+        "next": "q_llm_labels"
+      },
+      {
+        "emoji": "🧾",
+        "label": "Extraire des informations structurées",
+        "desc": "Montant, date, motif… depuis des emails ou des comptes rendus.",
+        "next": "r_llm_struct"
+      },
+      {
+        "emoji": "🔎",
+        "label": "Rechercher ou rapprocher des textes",
+        "desc": "Recherche par le sens, textes similaires, doublons reformulés.",
+        "next": "r_llm_search"
+      }
+    ]
+  },
+  "q_llm_labels": {
+    "type": "q",
+    "step": "IA générative · Étiquettes",
+    "prompt": "Combien d'exemples étiquetés avez-vous ?",
+    "hint": "Dans tous les cas, gardez une partie des exemples de côté pour mesurer le résultat.",
+    "options": [
+      {
+        "emoji": "🌱",
+        "label": "Aucun ou quelques dizaines",
+        "desc": "Le LLM classe sans entraînement ; vos exemples servent à le mesurer.",
+        "next": "r_llm_prompt"
+      },
+      {
+        "emoji": "🌳",
+        "label": "Des milliers, et le prompting plafonne",
+        "desc": "Entraîner un modèle sur vos propres étiquettes.",
+        "next": "r_llm_ft"
+      }
+    ]
+  },
+  "r_llm_prompt": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Peu d'exemples : un LLM bien guidé démarre tout de suite. Dès quelques centaines d'exemples, comparez-le à une baseline TF-IDF, bien moins chère par texte.",
+    "candidates": [
+      "llm_prompting",
+      "tfidf_logreg"
+    ]
+  },
+  "r_llm_ft": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Avec des milliers d'exemples, un modèle entraîné sur vos étiquettes bat souvent le prompting, pour un coût par texte bien plus faible. Gardez la baseline TF-IDF comme point de comparaison.",
+    "candidates": [
+      "transformer",
+      "tfidf_logreg"
+    ]
+  },
+  "r_llm_struct": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Plusieurs champs à extraire : imposez un schéma et validez chaque réponse. Pour une seule étiquette par texte, le prompting simple suffit.",
+    "candidates": [
+      "llm_structured",
+      "llm_prompting"
+    ]
+  },
+  "r_llm_search": {
+    "type": "r",
+    "prompt": "La méthode recommandée",
+    "intro": "Chaque texte devient un vecteur ; des textes au sens proche ont des vecteurs proches. Le calcul tourne en local, sans API.",
+    "candidates": [
+      "embeddings"
     ]
   }
 }

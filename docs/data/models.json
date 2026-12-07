@@ -2257,5 +2257,179 @@
         "effet": "Si un avertissement de convergence apparaît, essayez method=\"powell\" ou \"cg\", et vérifiez que les estimations ne bougent pas."
       }
     ]
+  },
+  "llm_prompting": {
+    "name": "LLM en zero-shot / few-shot",
+    "fam": "IA générative · Prompting",
+    "kind": "llm",
+    "prefer": "Pour classer ou étiqueter du texte sans données d'entraînement : vous décrivez la tâche, ajoutez quelques exemples, et le modèle répond tout de suite. Utile pour démarrer, ou quand les catégories changent souvent.",
+    "code": "import os\nfrom openai import OpenAI   # protocole compris par la plupart des fournisseurs et par Ollama en local\n\n# Clé, adresse et modèle viennent de l'environnement (.env), jamais du code\nclient = OpenAI(api_key=os.environ[\"LLM_API_KEY\"], base_url=os.environ.get(\"LLM_BASE_URL\"))\nMODELE = os.environ[\"LLM_MODEL\"]   # version exacte, notée avec chaque score\n\nLABELS = [\"livraison\", \"remboursement\", \"produit défectueux\", \"autre\"]\nCONSIGNE = (\"Vous classez des messages de clients. \"\n            f\"Répondez uniquement par une étiquette parmi : {', '.join(LABELS)}.\")\nEXEMPLES = [   # few-shot : quelques cas typiques, jamais pris dans le jeu de test\n    (\"Mon colis n'est toujours pas arrivé.\", \"livraison\"),\n    (\"L'écran était fissuré à l'ouverture.\", \"produit défectueux\"),\n]\n\ndef classer(texte):\n    messages = [{\"role\": \"system\", \"content\": CONSIGNE}]\n    for question, reponse in EXEMPLES:\n        messages += [{\"role\": \"user\", \"content\": question},\n                     {\"role\": \"assistant\", \"content\": reponse}]\n    messages.append({\"role\": \"user\", \"content\": texte})\n    rep = client.chat.completions.create(model=MODELE, messages=messages)\n    etiquette = rep.choices[0].message.content.strip().lower()\n    return etiquette if etiquette in LABELS else \"hors liste\"\n\n# Score sur un jeu de test étiqueté à la main\nfrom sklearn.metrics import classification_report\ny_pred = [classer(t) for t in textes_test]\nprint(\"réponses hors liste :\", y_pred.count(\"hors liste\"))\nprint(classification_report(y_test, y_pred, zero_division=0))",
+    "steps": [
+      "Écrivez la liste fermée des étiquettes, avec une définition d'une ligne pour chacune.",
+      "Étiquetez à la main 50 à 200 textes : c'est votre jeu de test, jamais montré au modèle.",
+      "Commencez en zero-shot (la consigne seule), puis ajoutez quelques exemples variés (few-shot) si le score plafonne.",
+      "Imposez une réponse courte et vérifiez par le code qu'elle fait partie de la liste.",
+      "Mesurez sur le jeu de test (F1 par classe, matrice de confusion) et comparez à une baseline TF-IDF.",
+      "Estimez le coût et le temps sur 100 textes avant de lancer tout le corpus.",
+      "Notez la version du modèle et du prompt avec chaque score."
+    ],
+    "watch": [
+      "Retoucher le prompt en regardant les erreurs du jeu de test, c'est sur-apprendre à la main : gardez une partie de côté pour le score final.",
+      "Les exemples du few-shot pèsent lourd : s'ils sont déséquilibrés, les réponses penchent vers la classe la plus montrée.",
+      "Le modèle peut répondre hors liste, ou par une phrase : le code doit le prévoir et le compter.",
+      "Données sensibles : un texte envoyé à une API sort de votre système. Vérifiez ce qui est autorisé, ou utilisez un modèle local.",
+      "Un nom de modèle générique peut changer de version sans prévenir : fixez une version datée."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "tfidf_logreg",
+        "raison": "Dès quelques centaines d'exemples étiquetés, souvent aussi bon, des milliers de fois moins cher par texte et parfaitement reproductible."
+      },
+      {
+        "alt": "transformer",
+        "raison": "Avec des milliers d'exemples, un modèle fine-tuné est plus précis et plus rapide à l'usage, mais il faut l'entraîner."
+      },
+      {
+        "alt": "llm_structured",
+        "raison": "Quand il faut extraire plusieurs champs d'un texte, et pas une seule étiquette."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "consigne (message system)",
+        "depart": "tâche + étiquettes + format de réponse",
+        "effet": "Le réglage qui compte le plus. Une définition par étiquette réduit les confusions entre classes voisines."
+      },
+      {
+        "param": "exemples (few-shot)",
+        "depart": "0, puis 1 à 3 par classe",
+        "effet": "Aide sur les cas ambigus. Au-delà, le prompt coûte plus cher pour un gain faible."
+      },
+      {
+        "param": "temperature",
+        "depart": "0, si le modèle l'accepte",
+        "effet": "Réduit la variabilité des réponses. Plusieurs modèles récents la refusent : retirez-la alors du code."
+      },
+      {
+        "param": "modèle",
+        "depart": "le plus petit qui atteint votre seuil",
+        "effet": "Testez d'abord un petit modèle : bien moins cher et souvent suffisant pour classer."
+      }
+    ]
+  },
+  "llm_structured": {
+    "name": "LLM : sorties structurées (JSON)",
+    "fam": "IA générative · Extraction",
+    "kind": "llm",
+    "prefer": "Pour extraire plusieurs champs d'un texte libre (produit, montant, date, motif) dans un format fixe, prêt à aller dans un tableau. Le schéma rend chaque réponse vérifiable par le code.",
+    "code": "import os, json\nfrom datetime import date\nfrom typing import Literal\nfrom openai import OpenAI\nfrom pydantic import BaseModel, ValidationError\n\nclient = OpenAI(api_key=os.environ[\"LLM_API_KEY\"], base_url=os.environ.get(\"LLM_BASE_URL\"))\nMODELE = os.environ[\"LLM_MODEL\"]\n\nclass Reclamation(BaseModel):   # le schéma attendu\n    produit: str\n    montant_eur: float | None    # None si absent du texte\n    date_achat: date | None\n    motif: Literal[\"retard\", \"casse\", \"erreur de commande\", \"autre\"]\n\nCONSIGNE = (\"Extrayez les informations du message. Répondez uniquement en JSON conforme \"\n            f\"à ce schéma : {json.dumps(Reclamation.model_json_schema(), ensure_ascii=False)}. \"\n            \"Mettez null si une information est absente : n'inventez rien.\")\n\ndef extraire(texte, essais=2):\n    messages = [{\"role\": \"system\", \"content\": CONSIGNE}, {\"role\": \"user\", \"content\": texte}]\n    for _ in range(essais):\n        rep = client.chat.completions.create(model=MODELE, messages=messages,\n                                             response_format={\"type\": \"json_object\"})\n        brut = rep.choices[0].message.content\n        try:\n            return Reclamation.model_validate_json(brut)\n        except ValidationError as err:   # on montre l'erreur au modèle, puis nouvel essai\n            messages += [{\"role\": \"assistant\", \"content\": brut},\n                         {\"role\": \"user\", \"content\": f\"JSON invalide : {err}. Corrigez.\"}]\n    return None   # à relire à la main\n\nresultats = [extraire(t) for t in textes]\nprint(\"à relire :\", sum(r is None for r in resultats), \"sur\", len(textes))",
+    "steps": [
+      "Écrivez le schéma (pydantic) : un type par champ, et None autorisé quand l'information peut manquer.",
+      "Dites dans la consigne quoi faire d'une information absente : null, jamais une valeur inventée.",
+      "Validez chaque réponse avec le schéma. En cas d'échec, renvoyez l'erreur au modèle une fois, puis mettez le texte de côté pour une relecture.",
+      "Annotez à la main 50 à 100 textes et mesurez l'exactitude champ par champ.",
+      "Ajoutez des contrôles métier (montant positif, date passée) : un JSON valide peut être faux.",
+      "Suivez le taux d'échec et le coût par document."
+    ],
+    "watch": [
+      "Le schéma vérifie la forme, pas le contenu : un JSON valide peut contenir une valeur fausse. Seul un jeu annoté mesure l'exactitude.",
+      "Sans consigne claire, le modèle remplit un champ absent avec une valeur plausible : c'est une hallucination.",
+      "Un texte plus long que la fenêtre de contexte est coupé ou refusé : découpez-le.",
+      "Un schéma de plusieurs dizaines de champs fait baisser la qualité : répartissez-les sur plusieurs appels.",
+      "Données personnelles dans les documents : vérifiez ce que vous avez le droit d'envoyer à une API externe."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "llm_prompting",
+        "raison": "Quand il ne faut qu'une étiquette par texte : plus simple, une réponse courte suffit."
+      },
+      {
+        "alt": "transformer",
+        "raison": "Avec des milliers de textes annotés champ par champ, un modèle d'extraction (NER) fine-tuné coûte bien moins cher à l'usage."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "response_format",
+        "depart": "{\"type\": \"json_object\"}",
+        "effet": "Force un JSON bien formé. Si le fournisseur propose un mode « json_schema » strict, il garantit aussi la forme du schéma."
+      },
+      {
+        "param": "champs optionnels",
+        "depart": "float | None",
+        "effet": "Permet au modèle de dire « absent » au lieu d'inventer."
+      },
+      {
+        "param": "Literal[...]",
+        "depart": "pour les champs à valeurs fixes",
+        "effet": "Limite les réponses à une liste : la validation rejette le reste."
+      },
+      {
+        "param": "essais",
+        "depart": "2",
+        "effet": "Un second essai avec l'erreur corrige la plupart des échecs. Au-delà, préférez une relecture humaine."
+      }
+    ]
+  },
+  "embeddings": {
+    "name": "Embeddings (recherche sémantique)",
+    "fam": "IA générative · Représentation",
+    "kind": "llm",
+    "prefer": "Pour rechercher par le sens, retrouver des textes proches ou repérer des doublons reformulés. Chaque texte devient un vecteur, et des textes au sens proche ont des vecteurs proches. Tourne en local, sans API.",
+    "code": "import numpy as np\nfrom sentence_transformers import SentenceTransformer\n\n# Modèle multilingue, tourne en local sur CPU : aucun texte ne sort de la machine\nmodele = SentenceTransformer(\"sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2\")\n\nE = modele.encode(textes, normalize_embeddings=True, batch_size=64)   # un vecteur par texte\n\n# Recherche par le sens : les 3 textes les plus proches d'une requête\nq = modele.encode([\"on m'a remboursé trop tard\"], normalize_embeddings=True)[0]\nscores = E @ q   # similarité cosinus (vecteurs normalisés)\nfor i in np.argsort(-scores)[:3]:\n    print(f\"{scores[i]:.2f}  {textes[i]}\")\n\n# Doublons reformulés : seuil propre au modèle, réglé sur des paires vérifiées à la main\nSEUIL = 0.6\nS = np.triu(E @ E.T, k=1)   # chaque paire une seule fois\nfor i, j in np.argwhere(S > SEUIL):\n    print(f\"doublon ? {textes[i]!r} / {textes[j]!r} ({S[i, j]:.2f})\")",
+    "steps": [
+      "Choisissez un modèle d'embeddings adapté à la langue (multilingue pour du français).",
+      "Nettoyez peu : le modèle tient compte de la ponctuation et des accents.",
+      "Découpez les textes plus longs que la longueur maximale du modèle en passages.",
+      "Encodez tous les textes une fois, avec des vecteurs normalisés, et sauvegardez-les.",
+      "Réglez le seuil de similarité sur des paires vérifiées à la main (doublon ou non).",
+      "Évaluez la recherche sur quelques dizaines de requêtes dont vous connaissez les bonnes réponses (rappel@5).",
+      "Au-delà de 100 000 textes, passez par un index (FAISS) plutôt qu'une matrice complète."
+    ],
+    "watch": [
+      "Une négation change peu le vecteur : avec le modèle de l'exemple, « Je suis remboursé » et « Je ne suis pas remboursé » ont une similarité de 0,74, plus que deux vraies reformulations.",
+      "Un seuil ne se transpose pas d'un modèle à l'autre : réglez-le à nouveau à chaque changement.",
+      "Les textes au-delà de la longueur maximale sont tronqués sans message d'erreur.",
+      "Mots exacts (références, codes, noms rares) : une recherche par mots-clés fait souvent mieux. Combinez les deux.",
+      "La matrice texte × texte grossit au carré : 100 000 textes = 40 Go en float32.",
+      "Changer de modèle oblige à tout ré-encoder : les vecteurs de deux modèles ne se comparent pas."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "llm_prompting",
+        "raison": "Pour juger finement si deux textes disent la même chose sur quelques centaines de paires. Trop lent et trop cher pour comparer tout un corpus."
+      },
+      {
+        "alt": "kmeans",
+        "raison": "Si vous cherchez des groupes plutôt que des voisins : lancez-le sur les embeddings."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "modèle",
+        "depart": "paraphrase-multilingual-MiniLM-L12-v2",
+        "effet": "Rapide sur CPU, correct en français. Un modèle plus grand est plus fin mais plus lent ; une API d'embeddings évite le calcul local mais envoie les textes dehors."
+      },
+      {
+        "param": "normalize_embeddings",
+        "depart": "True",
+        "effet": "Le produit scalaire devient la similarité cosinus."
+      },
+      {
+        "param": "seuil de similarité",
+        "depart": "à régler (0.6 ici)",
+        "effet": "Plus haut = moins de faux doublons, mais plus de doublons manqués. Fixez-le sur des paires vérifiées."
+      },
+      {
+        "param": "batch_size",
+        "depart": "32 à 128",
+        "effet": "Plus grand = plus rapide, jusqu'à la limite de la mémoire."
+      },
+      {
+        "param": "max_seq_length",
+        "depart": "128 (ce modèle)",
+        "effet": "Au-delà, le texte est coupé : découpez les longs documents en passages."
+      }
+    ]
   }
 }

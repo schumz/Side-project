@@ -19,6 +19,9 @@ DATA = RACINE / "docs" / "data"
 INDEX = RACINE / "docs" / "index.html"
 FICHIERS = ["models", "tree", "scenarios", "bonnes_pratiques", "step_why"]
 
+# une clé d'API écrite en dur dans un code de fiche ou de situation
+CLE_EN_DUR = re.compile(r"""(api_key|token|secret)\s*=\s*["'][^"']+["']|\bsk-[A-Za-z0-9_-]{16,}""", re.I)
+
 CHAMPS_FICHE = ["name", "fam", "prefer", "code", "steps", "watch"]
 CHAMPS_FICHE_OPTION = ["kind", "pourquoi_pas", "reglages", "kaggle"]
 KINDS = {"test", "methode", "llm"}
@@ -162,6 +165,8 @@ def verifier_fiches(models):
                 erreur(f"{ou} : champ inconnu « {champ} » (faute de frappe ?)")
         if "kind" in m and m["kind"] not in KINDS:
             erreur(f"{ou} : kind = {m['kind']!r}, attendu l'un de {sorted(KINDS)}")
+        if CLE_EN_DUR.search(m.get("code", "")):
+            erreur(f"{ou} : clé d'API écrite dans le code, lisez-la dans l'environnement (os.environ)")
         if "mean_squared_error(" in m.get("code", "") and "squared=False" in m.get("code", ""):
             erreur(f"{ou} : utilisez root_mean_squared_error, pas squared=False")
 
@@ -260,6 +265,8 @@ def verifier_situations(scenarios, models, root_options, short):
                 erreur(f"{ou} : cat = {s.get('cat')!r}, attendu un libellé de SHORT")
             elif s.get("color") != couleurs[s["cat"]]:
                 erreur(f"{ou} : color = {s.get('color')!r}, attendu {couleurs[s['cat']]!r} (couleur de la branche)")
+        if CLE_EN_DUR.search(s.get("code", "")):
+            erreur(f"{ou} : clé d'API écrite dans le code, lisez-la dans l'environnement (os.environ)")
         if "squared=False" in s.get("code", ""):
             erreur(f"{ou} : utilisez root_mean_squared_error, pas squared=False")
 
@@ -270,7 +277,7 @@ def verifier_situations(scenarios, models, root_options, short):
 
 
 def verifier_divers(bp, step_why):
-    for groupe in ("ml", "stats"):
+    for groupe in ("ml", "stats", "llm"):
         if groupe not in bp:
             erreur(f"bonnes_pratiques.json : groupe « {groupe} » manquant")
     for groupe, liste in bp.items():

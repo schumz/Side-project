@@ -378,9 +378,9 @@ function highlight(code){
 }
 
 /* Bonnes pratiques : data/bonnes_pratiques.json */
-let BP_ML = [], BP_STATS = [];
+let BP_ML = [], BP_STATS = [], BP_LLM = [];
 function renderBP(kind){
-  const groups = kind==="stats"? BP_STATS : BP_ML;
+  const groups = kind==="stats"? BP_STATS : kind==="llm"? BP_LLM : BP_ML;
   return groups.map((g,i)=>`<details class="bp" ${i===0?"open":""}>
       <summary><span class="bpi">${g.ic}</span>${esc(g.t)}
         <svg class="chev2" width="16" height="16" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
@@ -418,7 +418,7 @@ function paint(html){
 }
 
 /* ---------- Écrans ---------- */
-const SHORT = ["Régression","Classification","Clustering","Réduction de dim.","Tests stats","Mesurer un impact","Séries temporelles","Anomalies","Analyse de survie","Reco & associations"];
+const SHORT = ["Régression","Classification","Clustering","Réduction de dim.","Tests stats","Mesurer un impact","Séries temporelles","Anomalies","Analyse de survie","Reco & associations","IA générative"];
 function landing(){
   const chips = TREE.root.options.map((o,i)=>
     `<button class="chip" data-action="tree" data-i="${i}" style="--cc:${o.color}"><span class="ce">${o.emoji}</span>${esc(SHORT[i]||o.label)}</button>`
@@ -497,8 +497,9 @@ function detailScreen(mid){
   const m=MODELS[mid];
   const isTest = m.kind==="test";
   const isStat = isTest || m.kind==="methode";   // méthode statistique : mêmes bonnes pratiques que les tests
-  const ce = isTest? "ce test" : m.kind==="methode"? "cette méthode" : "ce modèle";
-  const stepsTitle = isStat? "Conditions & vérifications" : "Votre recette de préparation";
+  const isLLM = m.kind==="llm";
+  const ce = isTest? "ce test" : (m.kind==="methode" || isLLM)? "cette méthode" : "ce modèle";
+  const stepsTitle = isStat? "Conditions & vérifications" : isLLM? "Votre recette de mise en place" : "Votre recette de préparation";
   const steps = m.steps.map(s=>`<div class="stepli"><span class="sn"></span><span class="sc">${esc(s)}</span></div>`).join("");
   const watch = m.watch.map(w=>`<div class="watch"><span class="w">⚠</span><span>${esc(w)}</span></div>`).join("");
 
@@ -540,9 +541,9 @@ function detailScreen(mid){
 
     ${sec(esc(stepsTitle), `<div class="steps">${steps}</div>`)}
 
-    ${sec(isStat?"Bonnes pratiques statistiques":"Bonnes pratiques de préparation — à maîtriser",
-      `<p class="bpintro">${isTest?"Valables pour tout test : le sérieux d'un ingénieur se joue autant ici que dans le choix du test.":isStat?"Valables pour toute mesure d'effet : un résultat n'est crédible que si le plan d'analyse est fixé avant de voir les données.":"Communes à (presque) tous les modèles. C'est l'étape qui représente 90 % du travail — dépliez et vérifiez chaque point sur vos données."}</p>
-      ${renderBP(isStat?"stats":"ml")}`)}
+    ${sec(isStat?"Bonnes pratiques statistiques":isLLM?"Bonnes pratiques avec un LLM":"Bonnes pratiques de préparation — à maîtriser",
+      `<p class="bpintro">${isTest?"Valables pour tout test : le sérieux d'un ingénieur se joue autant ici que dans le choix du test.":isStat?"Valables pour toute méthode statistique : un résultat n'est crédible que si le plan d'analyse est fixé avant de voir les données.":isLLM?"Valables pour tout usage d'un LLM : sans jeu de test, impossible de savoir si le prompt marche.":"Communes à (presque) tous les modèles. C'est l'étape qui représente 90 % du travail — dépliez et vérifiez chaque point sur vos données."}</p>
+      ${renderBP(isStat?"stats":isLLM?"llm":"ml")}`)}
 
     ${sec(`Vigilance propre à ${ce}`, `<div class="watchbox">${watch}</div>`)}
 
@@ -989,7 +990,7 @@ Promise.all(DATA_FILES.map(f => fetch(`data/${f}.json`).then(r => {
   })))
   .then(([models, tree, scenarios, bp, stepWhy]) => {
     MODELS = models; TREE = tree; SCENARIOS = scenarios;
-    BP_ML = bp.ml; BP_STATS = bp.stats; STEP_WHY = stepWhy;
+    BP_ML = bp.ml; BP_STATS = bp.stats; BP_LLM = bp.llm || []; STEP_WHY = stepWhy;
     ANSWERS = Object.entries(MODELS).map(([id,m])=>({id,name:m.name,fam:m.fam}));
     stage.innerHTML = landing();
   })
