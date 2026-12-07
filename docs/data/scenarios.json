@@ -4322,5 +4322,194 @@
       "Décrire où les distributions diffèrent"
     ],
     "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # procede, mesure\na = df[df.procede == \"A\"][\"mesure\"]\nb = df[df.procede == \"B\"][\"mesure\"]\n\n# Anderson-Darling : plus sensible aux queues que KS\nres = stats.anderson_ksamp([a, b])\nprint(f\"statistique = {res.statistic:.3f} | p ≈ {res.significance_level:.4f}\")"
+  },
+  {
+    "cat": "Mesurer un impact",
+    "color": "#3A9D5D",
+    "title": "Combien de visiteurs pour un A/B test ?",
+    "context": "Une boutique en ligne convertit environ 5 % de ses visiteurs. Elle veut tester une nouvelle page produit, et ne la gardera que si la conversion gagne au moins 1 point. Elle reçoit 3 000 visiteurs par jour. Combien de temps doit durer le test ?",
+    "data": {
+      "cols": [
+        "jour",
+        "visiteurs",
+        "conversions"
+      ],
+      "rows": [
+        [
+          "2026-11-02",
+          "3104",
+          "152"
+        ],
+        [
+          "2026-11-03",
+          "2987",
+          "149"
+        ],
+        [
+          "2026-11-04",
+          "3021",
+          "157"
+        ],
+        [
+          "2026-11-05",
+          "2876",
+          "140"
+        ]
+      ],
+      "extra": [
+        "historique : 30 jours · taux moyen 5,0 %",
+        "effet minimal utile : de 5 % à 6 %",
+        "le test n'a pas encore commencé"
+      ]
+    },
+    "answer": "power_analysis",
+    "accept": [
+      "prop_ztest"
+    ],
+    "why": "Le test n'a pas commencé : la question est COMBIEN de visiteurs il faut, pas si un écart est significatif. L'analyse de puissance part du taux de base (5 %), de l'effet minimal utile (+1 point), d'α = 0,05 et d'une puissance de 0,8 : il faut environ 8 100 visiteurs par variante. À 3 000 visiteurs par jour coupés en deux, cela fait 5 à 6 jours, arrondis à une semaine entière pour couvrir tous les jours de la semaine. Le test z de proportions est acceptable : c'est lui qui analysera les résultats.",
+    "steps": [
+      "Estimer le taux de base sur l'historique",
+      "Fixer l'effet minimal utile (+1 point), α et la puissance",
+      "Calculer la taille d'échantillon par variante",
+      "En déduire la durée du test, en semaines entières",
+      "Lancer le test et ne l'arrêter qu'à la taille prévue"
+    ],
+    "code": "import math\nimport pandas as pd\nfrom statsmodels.stats.power import NormalIndPower\nfrom statsmodels.stats.proportion import proportion_effectsize\n\ndf = pd.read_csv(\"donnees.csv\")            # jour, visiteurs, conversions\n\n# 1. taux de base sur l'historique\np0 = df[\"conversions\"].sum() / df[\"visiteurs\"].sum()\n\n# 2. effet minimal utile (+1 point), alpha et puissance fixés AVANT le test\nh = proportion_effectsize(p0 + 0.01, p0)\n\n# 3. taille d'échantillon par variante\nn = NormalIndPower().solve_power(effect_size=h, alpha=0.05, power=0.8, ratio=1.0)\nprint(f\"taux de base {p0:.2%} -> {math.ceil(n)} visiteurs par variante\")\n\n# 4. durée : le trafic est coupé en deux, arrondi à des semaines entières\njours = 2 * n / df[\"visiteurs\"].mean()\nprint(f\"{jours:.1f} jours -> {math.ceil(jours / 7)} semaine(s) complète(s)\")"
+  },
+  {
+    "cat": "Mesurer un impact",
+    "color": "#3A9D5D",
+    "title": "Offre de fidélité dans le Nord",
+    "context": "Une enseigne a lancé une offre de fidélité début mars dans ses 20 magasins du Nord. Ses 30 magasins du Sud n'ont rien changé. La direction a choisi le Nord, sans tirage au sort. Vous avez les ventes hebdomadaires de chaque magasin, de janvier à juin. L'offre a-t-elle augmenté les ventes ?",
+    "data": {
+      "cols": [
+        "magasin",
+        "semaine",
+        "traite",
+        "apres",
+        "ventes"
+      ],
+      "rows": [
+        [
+          "N01",
+          "2026-01-05",
+          "1",
+          "0",
+          "48.2"
+        ],
+        [
+          "N01",
+          "2026-03-09",
+          "1",
+          "1",
+          "55.9"
+        ],
+        [
+          "S07",
+          "2026-01-05",
+          "0",
+          "0",
+          "51.4"
+        ],
+        [
+          "S07",
+          "2026-03-09",
+          "0",
+          "1",
+          "53.0"
+        ]
+      ],
+      "extra": [
+        "50 magasins × 26 semaines · ventes en k€",
+        "traite = 1 : magasins du Nord (choisis, pas tirés au sort)",
+        "apres = 1 : à partir du 2 mars"
+      ]
+    },
+    "answer": "diff_in_diff",
+    "accept": [
+      "linreg"
+    ],
+    "why": "Le Nord a été choisi, pas tiré au sort : comparer Nord et Sud après l'offre mélange son effet et les écarts qui existaient déjà. Comparer le Nord avant et après mélange son effet et la saison. La différence de différences retire les deux : l'effet, c'est l'écart d'évolution entre le Nord et le Sud. Condition : avant mars, les deux régions évoluaient en parallèle. La régression linéaire est acceptable : la DiD en est une, avec l'interaction traite × apres.",
+    "steps": [
+      "Explorer : nombre de magasins par groupe et de semaines",
+      "Tracer l'évolution moyenne des ventes des deux groupes",
+      "Vérifier les tendances parallèles avant l'offre",
+      "Estimer ventes ~ traite × apres, erreurs-types regroupées par magasin",
+      "Lire l'effet : coefficient traite:apres et son intervalle de confiance"
+    ],
+    "code": "import pandas as pd\nimport matplotlib.pyplot as plt\nimport statsmodels.formula.api as smf\n\ndf = pd.read_csv(\"donnees.csv\")            # magasin, semaine, traite, apres, ventes\n\n# 1. exploration : magasins par groupe, nombre de semaines\nprint(df.groupby(\"traite\")[\"magasin\"].nunique(), df[\"semaine\"].nunique())\n\n# 2. évolution moyenne des deux groupes\nmoy = df.groupby([\"semaine\", \"traite\"])[\"ventes\"].mean().unstack()\nmoy.plot(title=\"Ventes moyennes : témoin (0) et traité (1)\"); plt.show()\n\n# 3. tendances parallèles avant l'offre : même pente dans les deux groupes ?\navant = df[df[\"apres\"] == 0].sort_values(\"semaine\").copy()\navant[\"t\"] = avant.groupby(\"magasin\").cumcount()\npre = smf.ols(\"ventes ~ traite * t\", data=avant).fit(\n    cov_type=\"cluster\", cov_kwds={\"groups\": avant[\"magasin\"]})\nprint(\"écart de pente avant :\", round(pre.params[\"traite:t\"], 3),\n      \"| p =\", round(pre.pvalues[\"traite:t\"], 3))   # p élevé ne prouve rien : regardez aussi le graphique\n\n# 4. différence de différences, erreurs-types regroupées par magasin\ndid = smf.ols(\"ventes ~ traite * apres\", data=df).fit(\n    cov_type=\"cluster\", cov_kwds={\"groups\": df[\"magasin\"]})\n\n# 5. effet de l'offre et intervalle de confiance\nprint(\"effet :\", round(did.params[\"traite:apres\"], 2), \"k€ par semaine\")\nprint(\"IC 95 % :\", did.conf_int().loc[\"traite:apres\"].round(2).tolist())"
+  },
+  {
+    "cat": "Mesurer un impact",
+    "color": "#3A9D5D",
+    "title": "Coaching budgétaire : quel effet ?",
+    "context": "Une banque a proposé un coaching budgétaire à ses clients. 800 l'ont suivi, 4 200 non : chacun a choisi librement. Ceux qui l'ont suivi sont plus jeunes et plus souvent déjà épargnants. Leur épargne à 12 mois est-elle plus élevée grâce au coaching ?",
+    "data": {
+      "cols": [
+        "client",
+        "age",
+        "revenu",
+        "epargnant_avant",
+        "nb_produits",
+        "coaching",
+        "epargne_12m"
+      ],
+      "rows": [
+        [
+          "C0001",
+          "29",
+          "31",
+          "1",
+          "2",
+          "1",
+          "4200"
+        ],
+        [
+          "C0002",
+          "54",
+          "48",
+          "0",
+          "3",
+          "0",
+          "1800"
+        ],
+        [
+          "C0003",
+          "41",
+          "27",
+          "0",
+          "1",
+          "0",
+          "650"
+        ],
+        [
+          "C0004",
+          "33",
+          "39",
+          "1",
+          "2",
+          "1",
+          "5100"
+        ]
+      ],
+      "extra": [
+        "5 000 clients · revenu en k€ par an · épargne en €",
+        "toutes les variables client sont mesurées AVANT le coaching",
+        "pas de mesure de l'épargne avant le coaching"
+      ]
+    },
+    "answer": "propensity",
+    "accept": [
+      "linreg"
+    ],
+    "why": "Les clients ont choisi de suivre le coaching : comparer directement les deux groupes mesure surtout leurs différences de départ (âge, habitude d'épargne). Sans mesure de l'épargne avant, la différence de différences n'est pas possible. Le score de propension rend les groupes comparables sur les variables observées, vérifie qu'ils se recouvrent, puis estime l'effet. Une régression avec ces variables en contrôle est acceptable, mais ne vérifie pas le recouvrement. Limite : un facteur non mesuré, comme la motivation, peut encore biaiser le résultat.",
+    "steps": [
+      "Lister les variables mesurées avant le coaching qui jouent sur le choix et sur l'épargne",
+      "Modéliser la probabilité de suivre le coaching (score de propension)",
+      "Vérifier le recouvrement des scores entre les deux groupes",
+      "Pondérer (IPW) et vérifier l'équilibre des variables",
+      "Estimer l'effet et son intervalle de confiance par bootstrap"
+    ],
+    "code": "import numpy as np\nimport pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LogisticRegression\n\ndf = pd.read_csv(\"donnees.csv\")   # client, age, revenu, epargnant_avant, nb_produits, coaching, epargne_12m\n\n# 1. variables mesurées AVANT le coaching, qui jouent sur le choix et sur l'épargne\nX = df[[\"age\", \"revenu\", \"epargnant_avant\", \"nb_produits\"]]\nt = df[\"coaching\"].to_numpy(); y = df[\"epargne_12m\"].to_numpy()\n\n# 2. score de propension : probabilité de suivre le coaching (tronquée)\nmodele_ps = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))\nps = np.clip(modele_ps.fit(X, t).predict_proba(X)[:, 1], 0.01, 0.99)\n\n# 3. recouvrement : les scores des deux groupes doivent se chevaucher\nprint(pd.Series(ps).groupby(t).describe()[[\"min\", \"50%\", \"max\"]])\n\n# 4. pondération IPW, puis équilibre : différences standardisées < 0.1\nw = np.where(t == 1, 1 / ps, 1 / (1 - ps))\nfor c in X.columns:\n    x = X[c].to_numpy()\n    ecart = np.average(x[t == 1], weights=w[t == 1]) - np.average(x[t == 0], weights=w[t == 0])\n    print(f\"{c:16} {ecart / np.sqrt((x[t == 1].var() + x[t == 0].var()) / 2):+.3f}\")\n\n# 5. effet moyen (ATE), puis intervalle de confiance par bootstrap\ndef effet_ipw(X, t, y):\n    ps = np.clip(modele_ps.fit(X, t).predict_proba(X)[:, 1], 0.01, 0.99)\n    w = np.where(t == 1, 1 / ps, 1 / (1 - ps))\n    return np.average(y[t == 1], weights=w[t == 1]) - np.average(y[t == 0], weights=w[t == 0])\n\nprint(\"écart brut  :\", round(y[t == 1].mean() - y[t == 0].mean()))\nprint(\"effet (IPW) :\", round(effet_ipw(X, t, y)))\nrng = np.random.default_rng(42)\ntirages = (rng.integers(0, len(df), len(df)) for _ in range(300))\nboot = [effet_ipw(X.iloc[i], t[i], y[i]) for i in tirages]\nprint(\"IC 95 % :\", np.percentile(boot, [2.5, 97.5]).round())"
   }
 ]

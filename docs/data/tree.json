@@ -41,6 +41,13 @@
         "next": "q_stat"
       },
       {
+        "emoji": "📐",
+        "label": "Mesurer un impact",
+        "desc": "L'effet d'une action, d'une campagne, d'un changement.",
+        "color": "#3A9D5D",
+        "next": "q_impact"
+      },
+      {
         "emoji": "⏳",
         "label": "Série temporelle",
         "desc": "Prévoir ou analyser dans le temps.",
@@ -1293,6 +1300,62 @@
     "intro": "L'algorithme Apriori extrait des règles « si A alors B » fréquentes dans des paniers de transactions.",
     "candidates": [
       "apriori"
+    ]
+  },
+  "q_impact": {
+    "type": "q",
+    "step": "Mesurer un impact",
+    "prompt": "Quelle est votre situation ?",
+    "hint": "Le bon outil dépend surtout de la façon dont les groupes ont été formés : tirés au sort, ou non.",
+    "options": [
+      {
+        "emoji": "🧮",
+        "label": "Je prépare une expérience (A/B test)",
+        "desc": "Combien d'observations, combien de temps ?",
+        "next": "r_power"
+      },
+      {
+        "emoji": "🎲",
+        "label": "J'ai les résultats d'un A/B test tiré au sort",
+        "desc": "Comparer les taux des variantes.",
+        "next": "q_sp"
+      },
+      {
+        "emoji": "📅",
+        "label": "Avant / après, avec un groupe témoin non tiré au sort",
+        "desc": "Une action lancée sur une partie seulement.",
+        "next": "r_did"
+      },
+      {
+        "emoji": "🔍",
+        "label": "Données observationnelles : traités contre non traités",
+        "desc": "Chacun a choisi, pas de mesure « avant ».",
+        "next": "r_propensity"
+      }
+    ]
+  },
+  "r_power": {
+    "type": "r",
+    "prompt": "La méthode recommandée",
+    "intro": "Avant l'expérience : fixez l'effet minimal qui compte, α et la puissance, puis calculez combien d'observations il faut par groupe.",
+    "candidates": [
+      "power_analysis"
+    ]
+  },
+  "r_did": {
+    "type": "r",
+    "prompt": "La méthode recommandée",
+    "intro": "Groupes non tirés au sort, mais des mesures avant et après : la différence de différences compare les évolutions et retire les écarts de départ.",
+    "candidates": [
+      "diff_in_diff"
+    ]
+  },
+  "r_propensity": {
+    "type": "r",
+    "prompt": "La méthode recommandée",
+    "intro": "Sans tirage au sort ni mesure « avant » : rendez traités et non-traités comparables sur les variables observées, puis estimez l'effet.",
+    "candidates": [
+      "propensity"
     ]
   }
 }

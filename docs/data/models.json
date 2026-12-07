@@ -1917,5 +1917,181 @@
       "Non paramétrique : ne suppose aucune loi.",
       "Sensible aux queues (là où KS est faible)."
     ]
+  },
+  "power_analysis": {
+    "name": "Analyse de puissance (taille d'échantillon)",
+    "fam": "Impact · Avant l'expérience",
+    "kind": "impact",
+    "prefer": "AVANT un A/B test : calculer combien d'observations il faut pour détecter l'effet minimal qui compte, avec une bonne chance de le voir s'il existe.",
+    "code": "from statsmodels.stats.power import NormalIndPower, TTestIndPower\nfrom statsmodels.stats.proportion import proportion_effectsize\n\n# taux actuel 5 %, effet minimal qui compte : 6 % (+1 point)\nh = proportion_effectsize(0.06, 0.05)        # taille d'effet (h de Cohen)\nn = NormalIndPower().solve_power(effect_size=h, alpha=0.05, power=0.8,\n                                 ratio=1.0, alternative=\"two-sided\")\nprint(f\"{n:.0f} visiteurs par groupe\")\n\n# pour une moyenne (panier, durée) : d de Cohen = écart minimal / écart-type\nn_moy = TTestIndPower().solve_power(effect_size=0.2, alpha=0.05, power=0.8)\nprint(f\"{n_moy:.0f} observations par groupe\")",
+    "steps": [
+      "Fixez l'effet minimal qui compte pour le métier (ex. +1 point de conversion), pas l'effet espéré.",
+      "Estimez le niveau de base sur des données passées : un taux, ou une moyenne et son écart-type.",
+      "Choisissez α (souvent 0,05) et la puissance (souvent 0,8) avant l'expérience.",
+      "Calculez la taille par groupe, puis la durée avec votre trafic, arrondie à des semaines entières.",
+      "Arrêtez l'expérience à la taille prévue, pas dès que p passe sous 0,05."
+    ],
+    "watch": [
+      "Un effet minimal trop optimiste donne un échantillon trop petit : le test ne verra rien.",
+      "Une puissance de 0,8, c'est une chance sur cinq de rater un effet réel de cette taille.",
+      "La puissance « observée », calculée après coup, ne prouve rien : faites le calcul avant."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "prop_ztest",
+        "raison": "C'est le test à appliquer APRÈS l'expérience. L'analyse de puissance dit combien de visiteurs il lui faut pour conclure."
+      },
+      {
+        "alt": "ttest_ind",
+        "raison": "Même rôle pour une moyenne (panier, durée) : il analyse les résultats. Sa taille d'échantillon se calcule avec TTestIndPower."
+      },
+      {
+        "alt": "diff_in_diff",
+        "raison": "Si vous ne pouvez pas tirer les groupes au sort, l'A/B test n'est pas possible : visez un avant / après avec groupe témoin."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "effect_size",
+        "depart": "h de Cohen (taux), d de Cohen (moyenne)",
+        "effet": "L'écart minimal qui compte, standardisé. Deux fois plus petit, il faut quatre fois plus d'observations."
+      },
+      {
+        "param": "alpha",
+        "depart": "0.05",
+        "effet": "Risque de faux positif. Plus bas = plus d'observations."
+      },
+      {
+        "param": "power",
+        "depart": "0.8",
+        "effet": "Chance de détecter un effet réel de cette taille. Passer à 0.9 demande environ un tiers d'observations en plus."
+      },
+      {
+        "param": "ratio",
+        "depart": "1.0",
+        "effet": "Taille du groupe B divisée par celle du groupe A. Des groupes égaux demandent le moins d'observations au total."
+      },
+      {
+        "param": "alternative",
+        "depart": "\"two-sided\"",
+        "effet": "\"larger\" demande moins d'observations, seulement si l'autre sens ne vous intéresse vraiment pas."
+      }
+    ]
+  },
+  "diff_in_diff": {
+    "name": "Différence de différences (DiD)",
+    "fam": "Impact · Quasi-expérience",
+    "kind": "impact",
+    "prefer": "Mesurer l'effet d'une action quand les groupes ne sont PAS tirés au sort : on compare l'évolution avant / après du groupe traité à celle d'un groupe témoin.",
+    "code": "import statsmodels.formula.api as smf\n\n# une ligne = une unité (magasin, client) à une période\n# traite = 1 pour le groupe qui reçoit l'action, apres = 1 après sa mise en place\nmodel = smf.ols(\"ventes ~ traite * apres\", data=df).fit(\n    cov_type=\"cluster\", cov_kwds={\"groups\": df[\"magasin\"]})\n\n# l'effet de l'action = le coefficient de l'interaction traite:apres\nprint(model.params[\"traite:apres\"])\nprint(model.conf_int().loc[\"traite:apres\"])",
+    "steps": [
+      "Choisissez un groupe témoin comparable, qui ne reçoit pas l'action.",
+      "Rassemblez plusieurs périodes avant et après l'action, pour les deux groupes.",
+      "Vérifiez les tendances parallèles : avant l'action, les deux groupes évoluent de la même façon.",
+      "Estimez la régression avec l'interaction traité × après.",
+      "Regroupez les erreurs-types par unité (cluster) : les mesures d'une même unité se ressemblent."
+    ],
+    "watch": [
+      "Tout repose sur les tendances parallèles : si les groupes évoluaient déjà différemment, l'effet estimé est faux.",
+      "Un autre événement au même moment, qui ne touche qu'un des groupes, se confond avec l'effet.",
+      "Un groupe traité choisi À CAUSE d'un mauvais résultat récent remonte souvent seul (retour vers la moyenne)."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "ttest_ind",
+        "raison": "Comparer les deux groupes APRÈS l'action seulement mélange l'effet et les écarts qui existaient déjà. Valable seulement si les groupes ont été tirés au sort."
+      },
+      {
+        "alt": "ttest_paired",
+        "raison": "L'avant / après sur le seul groupe traité confond l'effet avec la tendance générale (saison, marché). Le groupe témoin sert à la retirer."
+      },
+      {
+        "alt": "propensity",
+        "raison": "Pour des données sans période « avant » : il rend les groupes comparables sur les variables observées."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "formule",
+        "depart": "\"y ~ traite * apres\"",
+        "effet": "traite * apres ajoute traite, apres et leur interaction. L'effet de l'action est le coefficient traite:apres."
+      },
+      {
+        "param": "cov_type",
+        "depart": "\"cluster\", groupes = unité",
+        "effet": "Plusieurs mesures par unité : sans regroupement, les p-values sont trop optimistes."
+      },
+      {
+        "param": "effets fixes",
+        "depart": "\"y ~ traite:apres + C(unite) + C(periode)\"",
+        "effet": "Chaque unité et chaque période ont leur propre niveau : plus précis quand les unités diffèrent beaucoup."
+      },
+      {
+        "param": "fenêtre avant / après",
+        "depart": "plusieurs périodes de chaque côté",
+        "effet": "Plusieurs périodes avant permettent de vérifier les tendances parallèles ; une seule ne suffit pas."
+      }
+    ]
+  },
+  "propensity": {
+    "name": "Score de propension (appariement ou IPW)",
+    "fam": "Impact · Observationnel",
+    "kind": "impact",
+    "prefer": "Estimer l'effet d'un traitement sur des données observationnelles, sans tirage au sort : on rend traités et non-traités comparables sur les variables observées.",
+    "code": "import numpy as np\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LogisticRegression\n\n# 1. probabilité d'être traité, selon des variables mesurées AVANT le traitement\nps_model = make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000))\nps = ps_model.fit(X, t).predict_proba(X)[:, 1]\nps = np.clip(ps, 0.01, 0.99)                 # évite des poids énormes\n\n# 2. pondération IPW : chacun pèse l'inverse de sa probabilité d'être dans son groupe\nw = np.where(t == 1, 1 / ps, 1 / (1 - ps))\neffet = (np.average(y[t == 1], weights=w[t == 1])\n         - np.average(y[t == 0], weights=w[t == 0]))\nprint(f\"effet moyen estimé (ATE) = {effet:.2f}\")",
+    "steps": [
+      "Listez les variables qui jouent À LA FOIS sur le traitement et sur le résultat (confondeurs), mesurées AVANT le traitement.",
+      "Modélisez la probabilité d'être traité (régression logistique) : c'est le score de propension.",
+      "Vérifiez le recouvrement : chaque traité doit avoir des non-traités de score proche.",
+      "Appariez ou pondérez (IPW), puis vérifiez l'équilibre : différences standardisées sous 0,1.",
+      "Estimez l'effet et son intervalle de confiance par bootstrap."
+    ],
+    "watch": [
+      "Corrige seulement les variables observées : un confondeur oublié (la motivation…) biaise l'effet sans prévenir.",
+      "N'utilisez jamais une variable mesurée APRÈS le traitement : elle peut en être une conséquence.",
+      "Des scores proches de 0 ou de 1 donnent des poids énormes : tronquez-les et vérifiez le recouvrement.",
+      "Le score sert à équilibrer, pas à prédire : une AUC très élevée signale plutôt un mauvais recouvrement."
+    ],
+    "pourquoi_pas": [
+      {
+        "alt": "linreg",
+        "raison": "Une régression du résultat sur le traitement et les contrôles marche si le modèle est bien spécifié. Le score de propension vérifie en plus que les groupes se recouvrent."
+      },
+      {
+        "alt": "diff_in_diff",
+        "raison": "Préférable si vous avez des mesures avant / après : il neutralise aussi les différences stables non observées."
+      },
+      {
+        "alt": "ttest_ind",
+        "raison": "Comparer directement traités et non-traités mesure surtout leurs différences de départ, pas l'effet du traitement."
+      }
+    ],
+    "reglages": [
+      {
+        "param": "troncature (np.clip)",
+        "depart": "0.01 à 0.99",
+        "effet": "Évite les poids énormes. Si beaucoup de scores sont tronqués, le recouvrement est insuffisant."
+      },
+      {
+        "param": "méthode",
+        "depart": "IPW (pondération)",
+        "effet": "L'appariement au plus proche voisin donne des paires lisibles, mais écarte des données. L'IPW garde tout le monde."
+      },
+      {
+        "param": "caliper (appariement)",
+        "depart": "0.2 × écart-type du logit du score",
+        "effet": "Écart maximal entre deux individus appariés. Plus petit = paires plus semblables, mais moins nombreuses."
+      },
+      {
+        "param": "différence standardisée",
+        "depart": "< 0.1",
+        "effet": "Seuil d'équilibre de chaque variable après pondération. Au-dessus, revoyez le modèle du score."
+      },
+      {
+        "param": "estimand",
+        "depart": "ATE (effet moyen sur tous)",
+        "effet": "Pour l'effet sur les seuls traités (ATT) : poids 1 pour les traités, ps / (1 − ps) pour les autres."
+      }
+    ]
   }
 }

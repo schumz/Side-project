@@ -21,7 +21,7 @@ FICHIERS = ["models", "tree", "scenarios", "bonnes_pratiques", "step_why"]
 
 CHAMPS_FICHE = ["name", "fam", "prefer", "code", "steps", "watch"]
 CHAMPS_FICHE_OPTION = ["kind", "pourquoi_pas", "reglages", "kaggle"]
-KINDS = {"test", "llm"}
+KINDS = {"test", "impact", "llm"}
 CHAMPS_SITUATION = ["cat", "color", "title", "context", "data", "answer", "accept", "why", "steps", "code"]
 CTX = {"s", "m", "l", "imb"}
 

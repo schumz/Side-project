@@ -880,6 +880,10 @@
     "Adapter un modèle pré-entraîné à vos données."
   ],
   [
+    "taille d'échantillon",
+    "Assez d'observations pour voir l'effet minimal s'il existe, sans gaspiller de trafic."
+  ],
+  [
     "echantillon",
     "Estimer les réglages sur un sous-ensemble pour aller vite."
   ],
@@ -1058,5 +1062,49 @@
   [
     "écarts à la valeur",
     "Le test porte sur ces écarts : leur signe et leur rang, pas leur taille exacte."
+  ],
+  [
+    "taux de base",
+    "Le point de départ du calcul : un effet se mesure par rapport à ce niveau."
+  ],
+  [
+    "effet minimal",
+    "Fixé par le métier, pas par l'espoir : c'est lui qui dicte la taille du test."
+  ],
+  [
+    "durée du test",
+    "Des semaines entières couvrent tous les jours, qui ne se ressemblent pas."
+  ],
+  [
+    "taille prévue",
+    "S'arrêter dès que p passe sous 0,05 (le « peeking ») gonfle les faux positifs."
+  ],
+  [
+    "tracer l'évolution",
+    "Voir d'un coup d'œil si les deux groupes suivaient la même tendance avant l'action."
+  ],
+  [
+    "tendances parallèles",
+    "Condition clé de la DiD : sans elle, l'effet estimé mélange les tendances de départ."
+  ],
+  [
+    "traite × apres",
+    "L'interaction isole l'écart d'évolution entre les groupes : c'est l'effet."
+  ],
+  [
+    "mesurées avant",
+    "Seulement des variables d'avant le traitement : celles d'après peuvent en être une conséquence."
+  ],
+  [
+    "score de propension",
+    "Résume en un nombre tout ce qui a poussé vers le traitement."
+  ],
+  [
+    "recouvrement",
+    "Sans profils proches dans les deux groupes, aucune comparaison n'est possible."
+  ],
+  [
+    "ipw",
+    "Repondérer pour que les deux groupes se ressemblent, puis le vérifier variable par variable."
   ]
 ]
