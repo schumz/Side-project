@@ -480,7 +480,7 @@ function resultScreen(id){
   }).join("");
   return `<div class="wrap">${topbar()}
     <div class="qhead" style="max-width:32ch"><div class="qstep">Résultat</div><h2>${esc(n.prompt)}</h2></div>
-    <div class="rlead"><div class="k">${n.candidates.length===1?"Le test adapté à votre cas":"Lequel privilégier ?"}</div><p>${esc(n.intro)}</p></div>
+    <div class="rlead"><div class="k">${n.candidates.length>1?"Lequel privilégier ?":MODELS[n.candidates[0]].kind==="test"?"Le test adapté à votre cas":"La méthode adaptée à votre cas"}</div><p>${esc(n.intro)}</p></div>
     ${ctxNote()}
     <div class="rgrid">${cards}</div>
   </div>`;
