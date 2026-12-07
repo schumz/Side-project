@@ -1,0 +1,4268 @@
+[
+  {
+    "cat": "Régression",
+    "color": "#6D5EF6",
+    "title": "Prix de l'immobilier",
+    "context": "Une agence veut estimer le prix de vente d'un logement à partir de ses caractéristiques. Le jeu contient 15 000 biens, des variables numériques et catégorielles, et quelques trous.",
+    "data": {
+      "cols": [
+        "surface",
+        "chambres",
+        "quartier",
+        "annee",
+        "prix_€"
+      ],
+      "rows": [
+        [
+          "78",
+          "3",
+          "Centre",
+          "1994",
+          "210000"
+        ],
+        [
+          "120",
+          "4",
+          "Nord",
+          "NaN",
+          "265000"
+        ],
+        [
+          "45",
+          "2",
+          "Sud",
+          "2011",
+          "139000"
+        ],
+        [
+          "210",
+          "5",
+          "Centre",
+          "1978",
+          "3850000"
+        ],
+        [
+          "66",
+          "2",
+          "Est",
+          "2003",
+          "181000"
+        ]
+      ],
+      "extra": [
+        "prix.describe() → médiane 208k · max 3,85M (queue très allongée)",
+        "valeurs manquantes : annee 11%, quartier 2%"
+      ]
+    },
+    "answer": "gbm",
+    "accept": [
+      "rf",
+      "linreg_reg"
+    ],
+    "why": "Cible numérique, données tabulaires mixtes, non-linéarités probables et valeurs manquantes : le gradient boosting est le choix par défaut (il gère nativement les NaN, ignore l'échelle, capte les interactions). Le prix est très asymétrique (un bien à 3,85 M) → travaillez sur log(prix) ou optimisez la RMSLE. Une régression régularisée fait une bonne baseline interprétable.",
+    "steps": [
+      "Explorer les données : repérer l'asymétrie du prix et les valeurs manquantes",
+      "Séparer train / test",
+      "Construire un pipeline : imputation puis encodage des catégorielles",
+      "Transformer la cible en log (asymétrie forte)",
+      "Entraîner une baseline, puis un gradient boosting avec early stopping",
+      "Évaluer en RMSE/RMSLE et analyser les plus grosses erreurs"
+    ],
+    "code": "import pandas as pd, numpy as np\nimport lightgbm as lgb\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import root_mean_squared_error\n\ndf = pd.read_csv(\"donnees.csv\")            # surface, chambres, quartier, annee, prix_€\n\n# 1. EDA : asymétrie du prix et valeurs manquantes\nprint(df.describe())\nprint(df.isna().mean())                    # % de NaN par colonne\nprint(\"skew prix:\", df[\"prix_€\"].skew())   # forte asymétrie -> log\n\n# 2. Séparation train / val   4. cible en log\ny = np.log1p(df[\"prix_€\"])\nX = df.drop(columns=[\"prix_€\"])\nX[\"quartier\"] = X[\"quartier\"].astype(\"category\")   # 3. catégoriel natif LightGBM\nX_tr, X_val, y_tr, y_val = train_test_split(X, y, test_size=0.2, random_state=42)\n\n# 5. Gradient boosting (gère les NaN nativement) + early stopping\nmodel = lgb.LGBMRegressor(n_estimators=3000, learning_rate=0.03,\n                          num_leaves=31, subsample=0.8, colsample_bytree=0.8)\nmodel.fit(X_tr, y_tr, eval_set=[(X_val, y_val)],\n          callbacks=[lgb.early_stopping(100), lgb.log_evaluation(0)])\n\n# 6. Évaluation RMSE sur l'échelle réelle (on inverse le log) + pires erreurs\npred = np.expm1(model.predict(X_val))\nprint(\"RMSE =\", root_mean_squared_error(np.expm1(y_val), pred))"
+  },
+  {
+    "cat": "Régression",
+    "color": "#6D5EF6",
+    "title": "Nombre de sinistres",
+    "context": "Un assureur veut prédire le nombre de sinistres déclarés par client sur un an, selon son profil et son ancienneté.",
+    "data": {
+      "cols": [
+        "age",
+        "anciennete",
+        "region",
+        "expo_mois",
+        "nb_sinistres"
+      ],
+      "rows": [
+        [
+          "34",
+          "2",
+          "IDF",
+          "12",
+          "0"
+        ],
+        [
+          "51",
+          "10",
+          "PACA",
+          "12",
+          "1"
+        ],
+        [
+          "27",
+          "1",
+          "IDF",
+          "6",
+          "0"
+        ],
+        [
+          "44",
+          "7",
+          "Occ",
+          "12",
+          "3"
+        ],
+        [
+          "63",
+          "20",
+          "PACA",
+          "12",
+          "0"
+        ]
+      ],
+      "extra": [
+        "nb_sinistres : 0,1,2,3… (comptage entier ≥ 0)",
+        "beaucoup de 0, quelques valeurs élevées"
+      ]
+    },
+    "answer": "poisson",
+    "accept": [
+      "gbm"
+    ],
+    "why": "La cible est un comptage d'événements (entiers ≥ 0, beaucoup de zéros) : la régression de Poisson est le cadre statistique adapté, là où l'OLS produirait des prédictions négatives. Surveillez la surdispersion (variance ≫ moyenne → Binomiale Négative) et utilisez l'exposition en 'offset'. En pur prédictif, le boosting reste compétitif.",
+    "steps": [
+      "Vérifier que la cible est bien un comptage (entiers ≥ 0)",
+      "Séparer train / test",
+      "Encoder les variables catégorielles",
+      "Ajuster une régression de Poisson avec offset sur l'exposition",
+      "Tester la surdispersion (variance vs moyenne)",
+      "Évaluer et, si surdispersion, passer à la Binomiale Négative"
+    ],
+    "code": "import pandas as pd, numpy as np\nimport statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\ndf = pd.read_csv(\"donnees.csv\")            # age, anciennete, region, expo_mois, nb_sinistres\n\n# 1. Vérifier que la cible est un comptage (entiers >= 0)\nassert (df[\"nb_sinistres\"] >= 0).all()\nprint(df[\"nb_sinistres\"].value_counts().sort_index())\n\n# 2-3. Poisson avec offset sur l'exposition ; region encodée via C(region)\nmodel = smf.glm(\"nb_sinistres ~ age + anciennete + C(region)\",\n                data=df, family=sm.families.Poisson(),\n                offset=np.log(df[\"expo_mois\"])).fit()\nprint(model.summary())\n\n# 4. Surdispersion : dispersion de Pearson (>> 1 -> Binomiale Négative)\ndisp = (model.resid_pearson**2).sum() / model.df_resid\nprint(f\"dispersion = {disp:.2f}\")"
+  },
+  {
+    "cat": "Régression",
+    "color": "#6D5EF6",
+    "title": "Signature génomique (p ≫ n)",
+    "context": "En recherche, on veut prédire un score biologique continu à partir de l'expression de 5 000 gènes… sur seulement 180 patients.",
+    "data": {
+      "cols": [
+        "gene_0001",
+        "gene_0002",
+        "gene_0003",
+        "…",
+        "score"
+      ],
+      "rows": [
+        [
+          "0.12",
+          "-1.44",
+          "0.03",
+          "…",
+          "2.7"
+        ],
+        [
+          "-0.88",
+          "0.21",
+          "1.10",
+          "…",
+          "1.1"
+        ],
+        [
+          "0.34",
+          "0.05",
+          "-0.77",
+          "…",
+          "3.4"
+        ],
+        [
+          "1.02",
+          "-0.19",
+          "0.44",
+          "…",
+          "0.9"
+        ]
+      ],
+      "extra": [
+        "dimensions : 180 lignes × 5 000 variables (p ≫ n)",
+        "fortes corrélations entre gènes"
+      ]
+    },
+    "answer": "linreg_reg",
+    "accept": [
+      "rf"
+    ],
+    "why": "Avec bien plus de variables que d'observations et de la colinéarité, une régression sans régularisation sur-apprend totalement. Le Lasso/ElasticNet sélectionne un sous-ensemble de gènes, Ridge stabilise. Le scaling est indispensable et la validation croisée doit être répétée vu le peu de données.",
+    "steps": [
+      "Explorer : constater p ≫ n et les corrélations",
+      "Séparer train / test",
+      "Standardiser les variables (scaling obligatoire)",
+      "Ajuster Lasso/ElasticNet avec alpha réglé en validation croisée",
+      "Inspecter les variables sélectionnées (coefficients non nuls)",
+      "Évaluer par validation croisée répétée"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LassoCV\nfrom sklearn.model_selection import cross_val_score, RepeatedKFold\n\ndf = pd.read_csv(\"donnees.csv\")            # gene_0001 ... gene_5000, score\nX = df.filter(like=\"gene_\"); y = df[\"score\"]\nprint(\"dimensions:\", X.shape)              # 1. p >> n\n\n# 2-4. Standardisation + Lasso (sélection L1), alpha réglé en CV répétée\ncv = RepeatedKFold(n_splits=5, n_repeats=3, random_state=42)\nmodel = make_pipeline(StandardScaler(), LassoCV(cv=cv, n_alphas=100, random_state=42))\nmodel.fit(X, y)\n\n# 5. Gènes sélectionnés (coefficients non nuls)\ncoef = pd.Series(model[-1].coef_, index=X.columns)\nprint(\"gènes retenus:\", int((coef != 0).sum()))\n\n# 6. Performance honnête en CV répétée\nprint(\"R² =\", cross_val_score(model, X, y, cv=cv, scoring=\"r2\").mean())"
+  },
+  {
+    "cat": "Régression",
+    "color": "#6D5EF6",
+    "title": "Note à partir d'un avis",
+    "context": "Un site veut prédire la note (de 1 à 10) qu'un utilisateur donnera, à partir du texte libre de son commentaire.",
+    "data": {
+      "cols": [
+        "commentaire",
+        "note"
+      ],
+      "rows": [
+        [
+          "« Produit correct mais livraison lente »",
+          "6"
+        ],
+        [
+          "« Parfait, je recommande vivement !! »",
+          "10"
+        ],
+        [
+          "« Déçu, ne fonctionne pas comme prévu »",
+          "3"
+        ],
+        [
+          "« Rapport qualité prix imbattable »",
+          "9"
+        ]
+      ],
+      "extra": [
+        "entrée = texte brut de longueur variable",
+        "cible numérique continue"
+      ]
+    },
+    "answer": "tfidf_ridge",
+    "accept": [
+      "transformer"
+    ],
+    "why": "La donnée d'entrée est du texte et la cible est numérique : la baseline TF-IDF + Ridge est rapide et redoutable. On ne passe aux transformers que si le gain justifie le coût. Attention à vectoriser dans un pipeline pour éviter la fuite de vocabulaire.",
+    "steps": [
+      "Nettoyer légèrement le texte (minuscules, ponctuation)",
+      "Séparer train / test avant de vectoriser",
+      "Vectoriser en TF-IDF (ajusté sur le train seul)",
+      "Ajuster une Ridge avec alpha en validation croisée",
+      "Évaluer (RMSE) sur le test"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import RidgeCV\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import root_mean_squared_error\n\ndf = pd.read_csv(\"donnees.csv\")            # commentaire, note\nX_tr, X_te, y_tr, y_te = train_test_split(\n    df[\"commentaire\"], df[\"note\"], test_size=0.2, random_state=42)\n\n# TF-IDF (ajusté sur le train seul) + Ridge, dans un pipeline anti-fuite\nmodel = make_pipeline(TfidfVectorizer(ngram_range=(1, 2), min_df=5),\n                      RidgeCV(alphas=[0.1, 1.0, 10.0]))\nmodel.fit(X_tr, y_tr)\nprint(\"RMSE =\", root_mean_squared_error(y_te, model.predict(X_te)))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Détection de fraude bancaire",
+    "context": "Une banque veut détecter les transactions frauduleuses en temps réel. La fraude est très rare mais coûteuse à manquer.",
+    "data": {
+      "cols": [
+        "montant",
+        "V1",
+        "V2",
+        "…",
+        "fraude"
+      ],
+      "rows": [
+        [
+          "12.90",
+          "-0.31",
+          "1.02",
+          "…",
+          "0"
+        ],
+        [
+          "4200.00",
+          "2.71",
+          "-3.44",
+          "…",
+          "1"
+        ],
+        [
+          "38.50",
+          "0.11",
+          "0.09",
+          "…",
+          "0"
+        ],
+        [
+          "9.99",
+          "-0.05",
+          "0.21",
+          "…",
+          "0"
+        ]
+      ],
+      "extra": [
+        "y.value_counts() → 0 : 284 315  |  1 : 492  (0,17 %)",
+        "features V1..V28 déjà anonymisées"
+      ]
+    },
+    "answer": "gbm",
+    "accept": [
+      "logreg",
+      "rf"
+    ],
+    "why": "Déséquilibre extrême : l'accuracy est piégeuse (99,8 % en prédisant « jamais fraude »). Le gradient boosting est performant ; combinez-le avec scale_pos_weight/class_weight et jugez avec la PR-AUC et le rappel. Ajustez le seuil selon le coût d'un faux négatif.",
+    "steps": [
+      "Explorer et mesurer le déséquilibre des classes",
+      "Séparer train / test de façon stratifiée",
+      "Choisir la métrique adaptée (PR-AUC, rappel)",
+      "Entraîner une baseline (régression logistique)",
+      "Régler le boosting en CV + pondérer les classes",
+      "Ajuster le seuil de décision selon le coût des erreurs",
+      "Évaluer sur le test et analyser les faux négatifs"
+    ],
+    "code": "import pandas as pd\nimport lightgbm as lgb\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import average_precision_score, recall_score\n\ndf = pd.read_csv(\"donnees.csv\")            # montant, V1..V28, fraude\nprint(df[\"fraude\"].value_counts(normalize=True))   # 1. déséquilibre extrême\n\nX = df.drop(columns=[\"fraude\"]); y = df[\"fraude\"]\nX_tr, X_te, y_tr, y_te = train_test_split(       # 2. split stratifié\n    X, y, test_size=0.2, stratify=y, random_state=42)\n\n# 5. boosting pondéré pour la classe rare\nn_neg, n_pos = (y_tr == 0).sum(), (y_tr == 1).sum()\nmodel = lgb.LGBMClassifier(n_estimators=2000, learning_rate=0.03,\n                           scale_pos_weight=n_neg / n_pos)\nmodel.fit(X_tr, y_tr)\nproba = model.predict_proba(X_te)[:, 1]\n\n# 3. métrique adaptée (PR-AUC)   7. seuil selon le coût des erreurs\nprint(\"PR-AUC =\", average_precision_score(y_te, proba))\nprint(\"rappel @0.10 =\", recall_score(y_te, (proba >= 0.10).astype(int)))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Résiliation client (churn)",
+    "context": "Un opérateur télécom veut prédire quels clients vont résilier, ET pouvoir expliquer les facteurs aux équipes marketing.",
+    "data": {
+      "cols": [
+        "anciennete",
+        "forfait",
+        "facture_€",
+        "support_appels",
+        "churn"
+      ],
+      "rows": [
+        [
+          "2",
+          "Basic",
+          "19.9",
+          "3",
+          "Yes"
+        ],
+        [
+          "48",
+          "Premium",
+          "79.0",
+          "0",
+          "No"
+        ],
+        [
+          "5",
+          "Basic",
+          "22.5",
+          "5",
+          "Yes"
+        ],
+        [
+          "36",
+          "Premium",
+          "65.0",
+          "1",
+          "No"
+        ]
+      ],
+      "extra": [
+        "classes ~ équilibrées (73 % No / 27 % Yes)",
+        "besoin fort d'interprétabilité"
+      ]
+    },
+    "answer": "logreg",
+    "accept": [
+      "dtree"
+    ],
+    "why": "Le besoin d'expliquer les facteurs de résiliation prime : la régression logistique fournit des coefficients lisibles et des probabilités. Pensez au scaling et à ajuster le seuil. L'arbre de décision est une alternative très interprétable.",
+    "steps": [
+      "Explorer les variables et leur lien avec le churn",
+      "Séparer train / test",
+      "Encoder le catégoriel et standardiser",
+      "Entraîner une régression logistique",
+      "Lire les coefficients (facteurs de résiliation)",
+      "Évaluer (AUC, rappel) et régler le seuil"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler, OneHotEncoder\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import roc_auc_score\n\ndf = pd.read_csv(\"donnees.csv\")            # anciennete, forfait, facture_€, support_appels, churn\ny = (df[\"churn\"] == \"Yes\").astype(int)\nX = df.drop(columns=[\"churn\"])\n\nnum = [\"anciennete\", \"facture_€\", \"support_appels\"]; cat = [\"forfait\"]\npre = ColumnTransformer([(\"num\", StandardScaler(), num),\n                         (\"cat\", OneHotEncoder(handle_unknown=\"ignore\"), cat)])\nmodel = make_pipeline(pre, LogisticRegression(max_iter=1000, class_weight=\"balanced\"))\n\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, stratify=y, random_state=42)\nmodel.fit(X_tr, y_tr)\n\n# lecture des coefficients = facteurs de résiliation\nnames = model[:-1].get_feature_names_out()\nprint(pd.Series(model[-1].coef_[0], index=names).sort_values())\nprint(\"AUC =\", roc_auc_score(y_te, model.predict_proba(X_te)[:, 1]))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Diagnostic sur petit échantillon",
+    "context": "Un laboratoire dispose de 380 patients bien caractérisés (20 mesures) et veut classer une pathologie. Les classes semblent bien séparées.",
+    "data": {
+      "cols": [
+        "marqueur_A",
+        "marqueur_B",
+        "marqueur_C",
+        "…",
+        "classe"
+      ],
+      "rows": [
+        [
+          "3.2",
+          "0.88",
+          "12.1",
+          "…",
+          "sain"
+        ],
+        [
+          "7.9",
+          "0.20",
+          "4.5",
+          "…",
+          "malade"
+        ],
+        [
+          "3.0",
+          "0.91",
+          "11.7",
+          "…",
+          "sain"
+        ],
+        [
+          "8.4",
+          "0.15",
+          "3.9",
+          "…",
+          "malade"
+        ]
+      ],
+      "extra": [
+        "380 lignes, 20 variables numériques",
+        "données propres, classes assez séparées"
+      ]
+    },
+    "answer": "svm",
+    "accept": [
+      "logreg",
+      "lda"
+    ],
+    "why": "Petit jeu propre et bien séparable : le SVM à noyau excelle. Standardisez impérativement (le SVM raisonne en distances) et réglez C/gamma en validation croisée. La régression logistique et la LDA sont d'excellentes baselines rapides ici.",
+    "steps": [
+      "Explorer les données (taille, séparation des classes)",
+      "Séparer train / test",
+      "Standardiser les variables (obligatoire pour le SVM)",
+      "Entraîner un SVM et régler C/gamma en validation croisée",
+      "Évaluer sur le test"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\nfrom sklearn.model_selection import GridSearchCV, train_test_split\nfrom sklearn.metrics import classification_report\n\ndf = pd.read_csv(\"donnees.csv\")            # marqueur_A, marqueur_B, marqueur_C, ..., classe\nX = df.drop(columns=[\"classe\"]); y = df[\"classe\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25,\n                                          stratify=y, random_state=42)\n\n# scaling obligatoire + réglage C/gamma par validation croisée\npipe = make_pipeline(StandardScaler(), SVC(kernel=\"rbf\"))\ngrid = GridSearchCV(pipe, {\"svc__C\": [0.1, 1, 10, 100],\n                           \"svc__gamma\": [\"scale\", 0.01, 0.1]},\n                    cv=5, scoring=\"f1_macro\")\ngrid.fit(X_tr, y_tr)\nprint(\"meilleurs paramètres:\", grid.best_params_)\nprint(classification_report(y_te, grid.predict(X_te)))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Catégorie de produit e-commerce",
+    "context": "Un marketplace veut classer chaque produit dans une catégorie, à partir de variables dont plusieurs ont énormément de valeurs distinctes.",
+    "data": {
+      "cols": [
+        "marque",
+        "vendeur_id",
+        "couleur",
+        "prix",
+        "categorie"
+      ],
+      "rows": [
+        [
+          "Nyx",
+          "SLR_9931",
+          "noir",
+          "12.9",
+          "Beauté"
+        ],
+        [
+          "Bosch",
+          "SLR_0043",
+          "gris",
+          "89.0",
+          "Bricolage"
+        ],
+        [
+          "—",
+          "SLR_7712",
+          "rouge",
+          "5.5",
+          "Maison"
+        ],
+        [
+          "Sony",
+          "SLR_0043",
+          "noir",
+          "240.0",
+          "High-tech"
+        ]
+      ],
+      "extra": [
+        "marque : ~4 000 valeurs · vendeur_id : ~18 000 valeurs (haute cardinalité)",
+        "multi-classes (32 catégories)"
+      ]
+    },
+    "answer": "catboost",
+    "accept": [
+      "gbm"
+    ],
+    "why": "Beaucoup de variables catégorielles à très haute cardinalité : CatBoost les gère nativement et proprement (encodage interne sans fuite), sans exploser en one-hot. Multi-classes bien supporté. LightGBM avec un encodage adapté reste une alternative.",
+    "steps": [
+      "Repérer les variables à haute cardinalité",
+      "Séparer train / test de façon stratifiée",
+      "Déclarer les colonnes catégorielles (cat_features)",
+      "Entraîner CatBoost avec early stopping",
+      "Évaluer (log loss / F1 macro) sur le test"
+    ],
+    "code": "import pandas as pd\nfrom catboost import CatBoostClassifier\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import f1_score\n\ndf = pd.read_csv(\"donnees.csv\")            # marque, vendeur_id, couleur, prix, categorie\ncat_cols = [\"marque\", \"vendeur_id\", \"couleur\"]\nfor c in cat_cols:\n    df[c] = df[c].fillna(\"NA\").astype(str)\nprint(df[cat_cols].nunique())              # haute cardinalité\n\nX = df.drop(columns=[\"categorie\"]); y = df[\"categorie\"]\nX_tr, X_val, y_tr, y_val = train_test_split(X, y, test_size=0.2,\n                                            stratify=y, random_state=42)\n\n# CatBoost gère le catégoriel nativement (pas de one-hot)\nmodel = CatBoostClassifier(iterations=2000, learning_rate=0.05, depth=6,\n                           cat_features=cat_cols, verbose=200)\nmodel.fit(X_tr, y_tr, eval_set=(X_val, y_val), early_stopping_rounds=100)\nprint(\"F1 macro =\", f1_score(y_val, model.predict(X_val), average=\"macro\"))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Analyse de sentiment",
+    "context": "Une marque veut classer des tweets en positif / négatif / neutre pour son suivi de réputation.",
+    "data": {
+      "cols": [
+        "texte",
+        "sentiment"
+      ],
+      "rows": [
+        [
+          "« J'adore ce nouveau modèle 😍 »",
+          "positif"
+        ],
+        [
+          "« Service client injoignable... »",
+          "négatif"
+        ],
+        [
+          "« Livraison reçue aujourd'hui »",
+          "neutre"
+        ],
+        [
+          "« Franchement déçu du prix »",
+          "négatif"
+        ]
+      ],
+      "extra": [
+        "entrée = texte court",
+        "3 classes"
+      ]
+    },
+    "answer": "tfidf_logreg",
+    "accept": [
+      "naivebayes",
+      "transformer"
+    ],
+    "why": "Classification de texte : commencez par la baseline TF-IDF + régression logistique (ou Naive Bayes), rapide et solide. Les transformers n'ont d'intérêt que si le besoin de finesse le justifie. Vectorisez dans un pipeline pour éviter la fuite.",
+    "steps": [
+      "Nettoyer le texte (minuscules, ponctuation)",
+      "Séparer train / test avant vectorisation",
+      "Vectoriser en TF-IDF (ajusté sur le train)",
+      "Entraîner une régression logistique",
+      "Évaluer (F1 macro) et inspecter les erreurs"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import classification_report\n\ndf = pd.read_csv(\"donnees.csv\")            # texte, sentiment\nX_tr, X_te, y_tr, y_te = train_test_split(\n    df[\"texte\"], df[\"sentiment\"], test_size=0.2,\n    stratify=df[\"sentiment\"], random_state=42)\n\nmodel = make_pipeline(TfidfVectorizer(ngram_range=(1, 2), min_df=3),\n                      LogisticRegression(max_iter=1000, class_weight=\"balanced\"))\nmodel.fit(X_tr, y_tr)\nprint(classification_report(y_te, model.predict(X_te)))   # F1 macro par classe"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Contrôle qualité visuel",
+    "context": "Une usine veut détecter automatiquement les pièces défectueuses à partir de photos prises sur la ligne de production. ~3 000 images étiquetées.",
+    "data": {
+      "cols": [
+        "fichier",
+        "label"
+      ],
+      "rows": [
+        [
+          "img_0001.jpg",
+          "OK"
+        ],
+        [
+          "img_0002.jpg",
+          "défaut"
+        ],
+        [
+          "img_0003.jpg",
+          "OK"
+        ],
+        [
+          "img_0004.jpg",
+          "OK"
+        ]
+      ],
+      "extra": [
+        "entrée = images (non structurées)",
+        "~3 000 images, 2 classes"
+      ]
+    },
+    "answer": "cnn_transfer",
+    "accept": [],
+    "why": "Des images en entrée : le transfer learning sur un CNN pré-entraîné (ResNet/EfficientNet) est la meilleure porte d'entrée, même avec peu d'images. Utilisez l'augmentation de données et évitez toute fuite (mêmes pièces dans train et test).",
+    "steps": [
+      "Redimensionner / normaliser les images selon le modèle pré-entraîné",
+      "Séparer train / val / test sans images dupliquées entre splits",
+      "Mettre en place l'augmentation de données",
+      "Entraîner la nouvelle tête (corps gelé), puis fine-tuner",
+      "Suivre la validation et évaluer sur le test"
+    ],
+    "code": "import torch, torch.nn as nn\nimport torchvision as tv\nfrom torch.utils.data import DataLoader\n\n# 1. transforms du modèle pré-entraîné + augmentation ; splits par dossier\nweights = tv.models.ResNet18_Weights.DEFAULT\ntrain_tf = tv.transforms.Compose([tv.transforms.RandomResizedCrop(224),\n                                  tv.transforms.RandomHorizontalFlip(),\n                                  weights.transforms()])\ntrain_ds = tv.datasets.ImageFolder(\"images/train\", transform=train_tf)\ntrain_dl = DataLoader(train_ds, batch_size=32, shuffle=True)\n\n# 2-3. transfer learning : corps gelé, nouvelle tête (OK / défaut)\nmodel = tv.models.resnet18(weights=weights)\nfor p in model.parameters():\n    p.requires_grad = False\nmodel.fc = nn.Linear(model.fc.in_features, 2)\n\nopt = torch.optim.Adam(model.fc.parameters(), lr=1e-3)\nloss_fn = nn.CrossEntropyLoss()\nfor xb, yb in train_dl:                    # 4. entraînement de la tête\n    opt.zero_grad(); loss_fn(model(xb), yb).backward(); opt.step()"
+  },
+  {
+    "cat": "Clustering",
+    "color": "#12B39A",
+    "title": "Segmentation client (RFM)",
+    "context": "Un retailer veut regrouper ses clients par comportement d'achat pour personnaliser ses campagnes. Aucune étiquette n'existe.",
+    "data": {
+      "cols": [
+        "recence_j",
+        "frequence",
+        "montant_€"
+      ],
+      "rows": [
+        [
+          "12",
+          "24",
+          "1830"
+        ],
+        [
+          "220",
+          "2",
+          "95"
+        ],
+        [
+          "5",
+          "40",
+          "4200"
+        ],
+        [
+          "150",
+          "3",
+          "140"
+        ]
+      ],
+      "extra": [
+        "3 variables à échelles très différentes (jours, comptage, euros)",
+        "nombre de segments à décider"
+      ]
+    },
+    "answer": "kmeans",
+    "accept": [
+      "gmm",
+      "agglo"
+    ],
+    "why": "Pas d'étiquettes, groupes attendus compacts : k-means est le réflexe. Les échelles sont très différentes → standardisez impérativement. Choisissez k avec la méthode du coude croisée au score silhouette. Le GMM gère des formes elliptiques et donne une appartenance souple.",
+    "steps": [
+      "Explorer et constater les échelles très différentes",
+      "Standardiser les variables (obligatoire)",
+      "Choisir k (coude + silhouette)",
+      "Ajuster k-means",
+      "Interpréter chaque cluster via les moyennes des variables"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.cluster import KMeans\nfrom sklearn.metrics import silhouette_score\n\ndf = pd.read_csv(\"donnees.csv\")            # recence_j, frequence, montant_€\nXs = StandardScaler().fit_transform(df)    # échelles très différentes -> scaling\n\n# choix de k : coude (inertie) + silhouette\nfor k in range(2, 7):\n    km = KMeans(n_clusters=k, n_init=10, random_state=42).fit(Xs)\n    print(k, round(km.inertia_, 1), round(silhouette_score(Xs, km.labels_), 3))\n\nkm = KMeans(n_clusters=4, n_init=10, random_state=42).fit(Xs)\ndf[\"segment\"] = km.labels_\nprint(df.groupby(\"segment\").mean())        # interprétation métier"
+  },
+  {
+    "cat": "Clustering",
+    "color": "#12B39A",
+    "title": "Zones d'activité géographiques",
+    "context": "À partir de coordonnées GPS de signalements, on veut identifier des zones denses de forme quelconque, et isoler les points isolés.",
+    "data": {
+      "cols": [
+        "latitude",
+        "longitude"
+      ],
+      "rows": [
+        [
+          "48.857",
+          "2.352"
+        ],
+        [
+          "48.858",
+          "2.350"
+        ],
+        [
+          "43.296",
+          "5.370"
+        ],
+        [
+          "48.856",
+          "2.349"
+        ],
+        [
+          "2.101",
+          "19.884"
+        ]
+      ],
+      "extra": [
+        "clusters de formes arbitraires",
+        "présence de points isolés (bruit)"
+      ]
+    },
+    "answer": "dbscan",
+    "accept": [
+      "agglo"
+    ],
+    "why": "Nombre de zones inconnu, formes arbitraires et besoin d'isoler le bruit : DBSCAN est fait pour ça (les points étiquetés -1 sont les isolés). Standardisez et réglez eps via le graphe des k-distances. k-means échouerait sur des formes non sphériques.",
+    "steps": [
+      "Standardiser les coordonnées",
+      "Régler eps via le graphe des k-distances",
+      "Ajuster DBSCAN (min_samples adapté)",
+      "Isoler les points de bruit (label -1)",
+      "Cartographier et interpréter les zones"
+    ],
+    "code": "import pandas as pd, numpy as np\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.neighbors import NearestNeighbors\nfrom sklearn.cluster import DBSCAN\n\ndf = pd.read_csv(\"donnees.csv\")            # latitude, longitude\nXs = StandardScaler().fit_transform(df)\n\n# régler eps via le graphe des k-distances (chercher le coude)\nd, _ = NearestNeighbors(n_neighbors=5).fit(Xs).kneighbors(Xs)\nkdist = np.sort(d[:, -1])                   # inspecter kdist pour choisir eps\n\ndb = DBSCAN(eps=0.30, min_samples=5).fit(Xs)\ndf[\"zone\"] = db.labels_                     # -1 = points isolés (bruit)\nprint(\"nb zones:\", len(set(db.labels_)) - (1 if -1 in db.labels_ else 0))"
+  },
+  {
+    "cat": "Réduction de dim.",
+    "color": "#20A5E0",
+    "title": "Visualiser des embeddings",
+    "context": "Vous disposez d'embeddings à 128 dimensions de vos produits et voulez les projeter en 2D pour voir s'il existe des regroupements naturels.",
+    "data": {
+      "cols": [
+        "e_000",
+        "e_001",
+        "…",
+        "e_127"
+      ],
+      "rows": [
+        [
+          "0.12",
+          "-0.44",
+          "…",
+          "0.03"
+        ],
+        [
+          "-0.88",
+          "0.21",
+          "…",
+          "1.10"
+        ],
+        [
+          "0.34",
+          "0.05",
+          "…",
+          "-0.77"
+        ]
+      ],
+      "extra": [
+        "128 dimensions → objectif : voir en 2D",
+        "but = exploration visuelle"
+      ]
+    },
+    "answer": "umap",
+    "accept": [
+      "tsne",
+      "pca"
+    ],
+    "why": "Objectif de visualisation d'une structure potentiellement non linéaire : UMAP préserve mieux la structure globale que t-SNE. Standardisez d'abord. Rappel : ces projections servent à VOIR, pas à créer des features fiables.",
+    "steps": [
+      "Standardiser les variables",
+      "Réduire (éventuellement PCA à ~50 comp. d'abord)",
+      "Appliquer UMAP en 2D",
+      "Colorer les points par une variable connue",
+      "Interpréter uniquement la structure locale"
+    ],
+    "code": "import pandas as pd\nimport umap\nfrom sklearn.preprocessing import StandardScaler\nimport matplotlib.pyplot as plt\n\ndf = pd.read_csv(\"donnees.csv\")            # e_000 ... e_127\nXs = StandardScaler().fit_transform(df.filter(like=\"e_\"))\n\nemb = umap.UMAP(n_neighbors=15, min_dist=0.1,\n                n_components=2, random_state=42).fit_transform(Xs)\nplt.scatter(emb[:, 0], emb[:, 1], s=6)      # visualisation 2D\nplt.title(\"Projection UMAP\"); plt.show()"
+  },
+  {
+    "cat": "Réduction de dim.",
+    "color": "#20A5E0",
+    "title": "Compresser des capteurs corrélés",
+    "context": "Un système embarqué a 60 capteurs très corrélés. On veut réduire la dimension avant d'entraîner un modèle, en gardant l'essentiel de l'information.",
+    "data": {
+      "cols": [
+        "capt_01",
+        "capt_02",
+        "capt_03",
+        "…"
+      ],
+      "rows": [
+        [
+          "0.98",
+          "0.97",
+          "0.12",
+          "…"
+        ],
+        [
+          "0.10",
+          "0.11",
+          "0.90",
+          "…"
+        ],
+        [
+          "0.95",
+          "0.96",
+          "0.15",
+          "…"
+        ]
+      ],
+      "extra": [
+        "capteurs fortement corrélés entre eux",
+        "objectif : features compactes pour un modèle"
+      ]
+    },
+    "answer": "pca",
+    "accept": [
+      "svd"
+    ],
+    "why": "Compresser des variables corrélées en features décorrélées : la PCA est l'outil de référence. Standardisez avant (la PCA suit la variance), ajustez-la sur le train seul, et gardez assez de composantes pour ~95 % de variance.",
+    "steps": [
+      "Standardiser les variables (avant PCA)",
+      "Ajuster la PCA sur le train seul",
+      "Choisir le nombre de composantes (variance cumulée)",
+      "Transformer train et test",
+      "Entraîner le modèle sur les composantes"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.decomposition import PCA\n\ndf = pd.read_csv(\"donnees.csv\")            # capt_01 ... capt_60\nXs = StandardScaler().fit_transform(df.filter(like=\"capt_\"))   # scaling avant PCA\n\npca = PCA(n_components=0.95).fit(Xs)         # garder 95% de variance\nXr = pca.transform(Xs)\nprint(\"composantes retenues:\", pca.n_components_)\nprint(\"variance cumulée:\", round(pca.explained_variance_ratio_.sum(), 3))"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Test A/B de conversion",
+    "context": "Vous avez testé deux versions d'une page. Variante A : 120 conversions sur 2 000 visiteurs. Variante B : 145 sur 2 050. B est-elle vraiment meilleure ?",
+    "data": {
+      "cols": [
+        "variante",
+        "visiteurs",
+        "conversions",
+        "taux"
+      ],
+      "rows": [
+        [
+          "A",
+          "2000",
+          "120",
+          "6.00%"
+        ],
+        [
+          "B",
+          "2050",
+          "145",
+          "7.07%"
+        ]
+      ],
+      "extra": [
+        "comparaison de deux proportions",
+        "assez de succès et d'échecs par groupe"
+      ]
+    },
+    "answer": "prop_ztest",
+    "accept": [
+      "chi2"
+    ],
+    "why": "Comparer deux taux (proportions) sur de grands effectifs : le test z de proportions est le standard des A/B tests. Le Khi-deux teste la même chose via un tableau de contingence. Fixez α avant, ne regardez pas avant la fin, et rapportez la différence de taux + son IC.",
+    "steps": [
+      "Définir H0 (taux égaux) et fixer α avant l'analyse",
+      "Vérifier assez de succès et d'échecs par variante",
+      "Calculer le test z de proportions",
+      "Comparer la p-value à α",
+      "Rapporter la différence de taux et son intervalle de confiance",
+      "Conclure (significatif ≠ impact business)"
+    ],
+    "code": "import pandas as pd\nfrom statsmodels.stats.proportion import proportions_ztest, confint_proportions_2indep\n\ndf = pd.read_csv(\"donnees.csv\").set_index(\"variante\")   # visiteurs, conversions\n\n# H0 : taux égaux, alpha = 0.05 fixés d'avance\ncount = [df.loc[\"B\", \"conversions\"], df.loc[\"A\", \"conversions\"]]\nnobs  = [df.loc[\"B\", \"visiteurs\"],  df.loc[\"A\", \"visiteurs\"]]\nstat, p = proportions_ztest(count, nobs)\nprint(f\"p-value = {p:.4f}\")\n\n# différence de taux + intervalle de confiance\nprint(\"IC diff:\", confint_proportions_2indep(count[0], nobs[0], count[1], nobs[1]))"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Deux groupes, mesures symétriques",
+    "context": "On compare le temps de complétion d'une tâche entre deux groupes indépendants (ancien vs nouveau logiciel), 200 sujets chacun. Les distributions sont ~symétriques et sans valeur extrême.",
+    "data": {
+      "cols": [
+        "groupe",
+        "temps_s"
+      ],
+      "rows": [
+        [
+          "ancien",
+          "41.2"
+        ],
+        [
+          "nouveau",
+          "37.8"
+        ],
+        [
+          "ancien",
+          "39.5"
+        ],
+        [
+          "nouveau",
+          "38.1"
+        ]
+      ],
+      "extra": [
+        "2 groupes indépendants, n=200 chacun",
+        "distributions ~symétriques, variances proches"
+      ]
+    },
+    "answer": "ttest_ind",
+    "accept": [
+      "mannwhitney"
+    ],
+    "why": "Deux groupes indépendants, données ~normales (grand n + symétrie) : le test t (Welch par défaut) compare les moyennes. Vérifiez la normalité (Shapiro/QQ-plot) et l'égalité des variances (Levene). Sur données non normales, le Mann-Whitney prendrait le relais.",
+    "steps": [
+      "Poser H0/H1 et fixer α",
+      "Vérifier la normalité et l'égalité des variances",
+      "Appliquer le test t de Welch",
+      "Comparer la p-value à α",
+      "Rapporter la taille d'effet (Cohen's d) et l'IC"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # groupe, temps_s\na = df[df.groupe == \"ancien\"][\"temps_s\"]\nb = df[df.groupe == \"nouveau\"][\"temps_s\"]\n\n# vérifier les conditions avant le test paramétrique\nprint(\"normalité:\", stats.shapiro(a).pvalue, stats.shapiro(b).pvalue)\nprint(\"variances (Levene):\", stats.levene(a, b).pvalue)\n\nt, p = stats.ttest_ind(a, b, equal_var=False)      # test t de Welch\nd = (a.mean() - b.mean()) / (((a.std()**2 + b.std()**2) / 2) ** 0.5)\nprint(f\"p = {p:.4f} | Cohen d = {d:.2f}\")"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Comparer des revenus (asymétrie)",
+    "context": "On compare le revenu mensuel entre deux villes. L'aperçu montre une poignée de très hauts revenus qui tirent la moyenne.",
+    "data": {
+      "cols": [
+        "ville",
+        "revenu_€"
+      ],
+      "rows": [
+        [
+          "A",
+          "1900"
+        ],
+        [
+          "A",
+          "2100"
+        ],
+        [
+          "A",
+          "28500"
+        ],
+        [
+          "B",
+          "2000"
+        ],
+        [
+          "B",
+          "2200"
+        ]
+      ],
+      "extra": [
+        "distribution très asymétrique (quelques valeurs énormes)",
+        "la moyenne est trompeuse"
+      ]
+    },
+    "answer": "mannwhitney",
+    "accept": [
+      "ttest_ind"
+    ],
+    "why": "La distribution est visiblement asymétrique avec des valeurs extrêmes : le test t sur les moyennes serait peu fiable. Le Mann-Whitney (sur les rangs) ne suppose pas la normalité et résiste aux outliers. C'est le piège à repérer dans l'aperçu.",
+    "steps": [
+      "Poser H0/H1 et fixer α",
+      "Constater l'asymétrie / les outliers (pas de normalité)",
+      "Appliquer le test de Mann-Whitney",
+      "Comparer la p-value à α",
+      "Rapporter une taille d'effet adaptée (rangs)"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # ville, revenu_€\na = df[df.ville == \"A\"][\"revenu_€\"]\nb = df[df.ville == \"B\"][\"revenu_€\"]\nprint(\"asymétrie:\", round(a.skew(), 2), round(b.skew(), 2))   # -> non paramétrique\n\nu, p = stats.mannwhitneyu(a, b, alternative=\"two-sided\")\nprint(f\"U = {u:.0f} | p = {p:.4f}\")"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Avant / après formation",
+    "context": "On mesure le score d'un test de compétence AVANT et APRÈS une formation, sur les mêmes 50 employés.",
+    "data": {
+      "cols": [
+        "employe",
+        "avant",
+        "apres"
+      ],
+      "rows": [
+        [
+          "#001",
+          "62",
+          "71"
+        ],
+        [
+          "#002",
+          "55",
+          "58"
+        ],
+        [
+          "#003",
+          "78",
+          "85"
+        ],
+        [
+          "#004",
+          "49",
+          "60"
+        ]
+      ],
+      "extra": [
+        "mêmes sujets mesurés deux fois (appariés)",
+        "différences ~normales"
+      ]
+    },
+    "answer": "ttest_paired",
+    "accept": [
+      "wilcoxon"
+    ],
+    "why": "Mêmes sujets mesurés deux fois : les données sont appariées. Le test t apparié compare les différences (si elles sont ~normales), sinon Wilcoxon. Utiliser un test indépendant ici perdrait toute la puissance de l'appariement.",
+    "steps": [
+      "Poser H0/H1 et fixer α",
+      "Vérifier la normalité des différences (avant − après)",
+      "Appliquer le test t apparié",
+      "Comparer la p-value à α",
+      "Rapporter la taille d'effet"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # employe, avant, apres\ndiff = df[\"apres\"] - df[\"avant\"]\nprint(\"normalité des différences:\", stats.shapiro(diff).pvalue)\n\nt, p = stats.ttest_rel(df[\"avant\"], df[\"apres\"])   # test t apparié\nprint(f\"p = {p:.4f} | gain moyen = {diff.mean():.2f}\")"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Trois engrais",
+    "context": "Un agronome compare le rendement de 3 engrais sur des parcelles indépendantes. Il veut savoir s'il existe une différence globale.",
+    "data": {
+      "cols": [
+        "engrais",
+        "rendement_q"
+      ],
+      "rows": [
+        [
+          "A",
+          "52"
+        ],
+        [
+          "B",
+          "61"
+        ],
+        [
+          "C",
+          "55"
+        ],
+        [
+          "A",
+          "50"
+        ],
+        [
+          "B",
+          "63"
+        ]
+      ],
+      "extra": [
+        "3 groupes indépendants",
+        "distributions ~normales, variances proches"
+      ]
+    },
+    "answer": "anova",
+    "accept": [
+      "kruskal"
+    ],
+    "why": "Trois groupes indépendants ou plus, données ~normales et variances comparables : l'ANOVA à un facteur teste s'il existe une différence globale. Si elle est significative, faites un post-hoc (Tukey) pour savoir QUELS engrais diffèrent. Sinon, Kruskal-Wallis.",
+    "steps": [
+      "Poser H0/H1 et fixer α",
+      "Vérifier normalité et égalité des variances",
+      "Appliquer l'ANOVA à un facteur",
+      "Si significatif, réaliser un post-hoc (Tukey)",
+      "Conclure sur les groupes qui diffèrent"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\nfrom statsmodels.stats.multicomp import pairwise_tukeyhsd\n\ndf = pd.read_csv(\"donnees.csv\")            # engrais, rendement_q\ngroupes = [g[\"rendement_q\"].values for _, g in df.groupby(\"engrais\")]\n\nprint(\"variances (Levene):\", stats.levene(*groupes).pvalue)\nf, p = stats.f_oneway(*groupes)            # ANOVA\nprint(f\"ANOVA p = {p:.4f}\")\n\nif p < 0.05:                               # post-hoc : quelles paires diffèrent\n    print(pairwise_tukeyhsd(df[\"rendement_q\"], df[\"engrais\"]))"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Préférence selon la région",
+    "context": "On veut savoir si la préférence produit (X / Y / Z) dépend de la région. Toutes les variables sont qualitatives.",
+    "data": {
+      "cols": [
+        "region",
+        "preference"
+      ],
+      "rows": [
+        [
+          "Nord",
+          "X"
+        ],
+        [
+          "Sud",
+          "Y"
+        ],
+        [
+          "Nord",
+          "Z"
+        ],
+        [
+          "Est",
+          "X"
+        ]
+      ],
+      "extra": [
+        "deux variables catégorielles",
+        "effectifs par case suffisants (≥ 5)"
+      ]
+    },
+    "answer": "chi2",
+    "accept": [
+      "fisher"
+    ],
+    "why": "Lien entre deux variables qualitatives : le test du Khi-deux d'indépendance sur le tableau de contingence. Vérifiez que les effectifs attendus sont ≥ 5 (sinon test exact de Fisher). Un lien significatif n'implique pas une causalité.",
+    "steps": [
+      "Poser H0 (indépendance) et fixer α",
+      "Construire le tableau de contingence",
+      "Vérifier les effectifs attendus (≥ 5)",
+      "Appliquer le test du Khi-deux",
+      "Conclure (association ≠ causalité)"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # region, preference\ntable = pd.crosstab(df[\"region\"], df[\"preference\"])\nchi2, p, dof, expected = stats.chi2_contingency(table)\n\nprint(\"effectif attendu min:\", expected.min())   # doit être >= 5\nprint(f\"chi2 = {chi2:.2f} | p = {p:.4f}\")"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Budget pub vs ventes",
+    "context": "Vous voulez quantifier le lien entre le budget publicitaire et les ventes. Le nuage de points semble aligné, sans valeur aberrante.",
+    "data": {
+      "cols": [
+        "budget_k€",
+        "ventes_k€"
+      ],
+      "rows": [
+        [
+          "10",
+          "48"
+        ],
+        [
+          "25",
+          "96"
+        ],
+        [
+          "40",
+          "150"
+        ],
+        [
+          "55",
+          "205"
+        ]
+      ],
+      "extra": [
+        "relation ~linéaire",
+        "pas d'outlier visible"
+      ]
+    },
+    "answer": "pearson",
+    "accept": [
+      "spearman"
+    ],
+    "why": "Deux variables numériques, relation ~linéaire sans outlier : la corrélation de Pearson mesure la force du lien linéaire. Vérifiez le nuage de points et l'absence de valeurs extrêmes (Pearson y est sensible). En cas d'outliers ou de lien monotone non linéaire, Spearman.",
+    "steps": [
+      "Tracer le nuage de points",
+      "Vérifier la linéarité et l'absence d'outliers",
+      "Calculer la corrélation de Pearson (r et p)",
+      "Interpréter r et sa significativité",
+      "Rappeler que corrélation ≠ causalité"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\nimport matplotlib.pyplot as plt\n\ndf = pd.read_csv(\"donnees.csv\")            # budget_k€, ventes_k€\nplt.scatter(df[\"budget_k€\"], df[\"ventes_k€\"]); plt.show()   # vérifier linéarité/outliers\n\nr, p = stats.pearsonr(df[\"budget_k€\"], df[\"ventes_k€\"])\nprint(f\"r = {r:.3f} | p = {p:.4f}\")"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Lien monotone avec valeurs extrêmes",
+    "context": "Vous étudiez le lien entre l'ancienneté et le salaire. Quelques salaires très élevés apparaissent, et la relation semble croissante mais courbée.",
+    "data": {
+      "cols": [
+        "anciennete",
+        "salaire_€"
+      ],
+      "rows": [
+        [
+          "1",
+          "2100"
+        ],
+        [
+          "4",
+          "2600"
+        ],
+        [
+          "8",
+          "3200"
+        ],
+        [
+          "25",
+          "19000"
+        ]
+      ],
+      "extra": [
+        "relation croissante mais non linéaire",
+        "valeurs extrêmes présentes"
+      ]
+    },
+    "answer": "spearman",
+    "accept": [
+      "pearson"
+    ],
+    "why": "Relation monotone mais non linéaire, avec des valeurs extrêmes : la corrélation de Spearman (sur les rangs) est robuste aux outliers et capte les liens monotones. Pearson serait faussé par la courbure et les extrêmes.",
+    "steps": [
+      "Tracer le nuage de points",
+      "Repérer la non-linéarité et les outliers",
+      "Calculer la corrélation de Spearman (sur les rangs)",
+      "Interpréter rho et sa significativité",
+      "Conclure prudemment"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # anciennete, salaire_€\nrho, p = stats.spearmanr(df[\"anciennete\"], df[\"salaire_€\"])   # rangs -> robuste\nprint(f\"rho = {rho:.3f} | p = {p:.4f}\")"
+  },
+  {
+    "cat": "Séries temporelles",
+    "color": "#F45D9C",
+    "title": "Prévoir les ventes quotidiennes",
+    "context": "Un magasin veut prévoir ses ventes à 30 jours. Il dispose de l'historique quotidien et de variables comme les promotions et les jours fériés.",
+    "data": {
+      "cols": [
+        "date",
+        "promo",
+        "ferie",
+        "ventes"
+      ],
+      "rows": [
+        [
+          "2024-01-05",
+          "0",
+          "0",
+          "412"
+        ],
+        [
+          "2024-01-06",
+          "1",
+          "0",
+          "640"
+        ],
+        [
+          "2024-01-07",
+          "0",
+          "1",
+          "510"
+        ],
+        [
+          "2024-01-08",
+          "0",
+          "0",
+          "398"
+        ]
+      ],
+      "extra": [
+        "données indexées par le temps",
+        "variables explicatives disponibles (promo, férié)"
+      ]
+    },
+    "answer": "gbm_ts",
+    "accept": [
+      "prophet",
+      "arima"
+    ],
+    "why": "Série temporelle avec variables explicatives : transformez-la en problème supervisé (lags, moyennes glissantes, calendrier) et laissez un gradient boosting travailler — souvent le plus performant. La validation doit être TEMPORELLE (jamais de shuffle). Prophet/ARIMA sont de bons classiques.",
+    "steps": [
+      "Créer les features de décalage (lags) et de fenêtre glissante",
+      "Ajouter les features de calendrier (jour, férié)",
+      "Mettre en place une validation temporelle (TimeSeriesSplit)",
+      "Entraîner un gradient boosting",
+      "Vérifier qu'aucune information future ne fuit",
+      "Évaluer sur la dernière fenêtre"
+    ],
+    "code": "import pandas as pd\nimport lightgbm as lgb\nfrom sklearn.model_selection import TimeSeriesSplit\nfrom sklearn.metrics import mean_absolute_error\n\ndf = pd.read_csv(\"donnees.csv\", parse_dates=[\"date\"]).sort_values(\"date\")\n# features de lag / fenêtre glissante + calendrier\nfor lag in [1, 7, 14]:\n    df[f\"lag_{lag}\"] = df[\"ventes\"].shift(lag)\ndf[\"roll7\"] = df[\"ventes\"].shift(1).rolling(7).mean()\ndf[\"dow\"] = df[\"date\"].dt.dayofweek\ndf = df.dropna()\n\nfeats = [c for c in df.columns if c not in (\"date\", \"ventes\")]\nX, y = df[feats], df[\"ventes\"]\n\n# validation TEMPORELLE (jamais de shuffle)\nfor tr, te in TimeSeriesSplit(n_splits=5).split(X):\n    m = lgb.LGBMRegressor(n_estimators=500, learning_rate=0.05).fit(X.iloc[tr], y.iloc[tr])\n    print(\"MAE =\", mean_absolute_error(y.iloc[te], m.predict(X.iloc[te])))"
+  },
+  {
+    "cat": "Séries temporelles",
+    "color": "#F45D9C",
+    "title": "Trafic mensuel saisonnier",
+    "context": "Un site veut prévoir son trafic mensuel. L'historique montre une forte saisonnalité annuelle et une tendance à la hausse.",
+    "data": {
+      "cols": [
+        "mois",
+        "visites"
+      ],
+      "rows": [
+        [
+          "2022-12",
+          "98000"
+        ],
+        [
+          "2023-01",
+          "61000"
+        ],
+        [
+          "2023-07",
+          "120000"
+        ],
+        [
+          "2023-12",
+          "112000"
+        ]
+      ],
+      "extra": [
+        "forte saisonnalité annuelle + tendance",
+        "peu de variables explicatives"
+      ]
+    },
+    "answer": "prophet",
+    "accept": [
+      "arima",
+      "gbm_ts"
+    ],
+    "why": "Saisonnalité marquée et tendance, peu de variables explicatives : Prophet est rapide et interprétable (il décompose tendance + saisonnalités + effets calendaires). ARIMA/SARIMA est l'alternative statistique classique. Validez sur une fenêtre temporelle réservée.",
+    "steps": [
+      "Mettre la série au format attendu (date, valeur)",
+      "Choisir le mode de saisonnalité (additif/multiplicatif)",
+      "Ajouter les jours fériés / événements",
+      "Ajuster Prophet",
+      "Valider sur une fenêtre temporelle finale"
+    ],
+    "code": "import pandas as pd\nfrom prophet import Prophet\n\ndf = pd.read_csv(\"donnees.csv\")            # mois, visites\nd = df.rename(columns={\"mois\": \"ds\", \"visites\": \"y\"})\nd[\"ds\"] = pd.to_datetime(d[\"ds\"])\n\nm = Prophet(seasonality_mode=\"multiplicative\", yearly_seasonality=True)\nm.fit(d)\nfuture = m.make_future_dataframe(periods=12, freq=\"MS\")\nforecast = m.predict(future)\nprint(forecast[[\"ds\", \"yhat\", \"yhat_lower\", \"yhat_upper\"]].tail(12))"
+  },
+  {
+    "cat": "Séries temporelles",
+    "color": "#F45D9C",
+    "title": "Comprendre une série",
+    "context": "Avant toute prévision, vous voulez décomposer une série mensuelle en tendance, saisonnalité et résidu pour comprendre sa structure.",
+    "data": {
+      "cols": [
+        "mois",
+        "valeur"
+      ],
+      "rows": [
+        [
+          "2021-01",
+          "220"
+        ],
+        [
+          "2021-02",
+          "198"
+        ],
+        [
+          "2021-03",
+          "241"
+        ],
+        [
+          "2021-04",
+          "230"
+        ]
+      ],
+      "extra": [
+        "objectif = analyser, pas prévoir",
+        "fréquence mensuelle régulière"
+      ]
+    },
+    "answer": "stl",
+    "accept": [
+      "arima"
+    ],
+    "why": "L'objectif est de COMPRENDRE la structure, pas de prévoir : la décomposition STL sépare tendance, saisonnalité et résidu. Elle suppose une fréquence régulière (rééchantillonnez au besoin) et guide ensuite le choix d'un modèle de prévision.",
+    "steps": [
+      "Indexer la série par le temps à fréquence régulière",
+      "Fixer la période saisonnière",
+      "Appliquer la décomposition STL",
+      "Analyser tendance et saisonnalité",
+      "Étudier le résidu (ce qui reste à modéliser)"
+    ],
+    "code": "import pandas as pd\nfrom statsmodels.tsa.seasonal import STL\n\ndf = pd.read_csv(\"donnees.csv\")            # mois, valeur\ns = df.set_index(pd.to_datetime(df[\"mois\"]))[\"valeur\"].asfreq(\"MS\")\n\nres = STL(s, period=12).fit()              # tendance + saisonnalité + résidu\nres.plot()\nprint(\"part de variance du résidu:\", round(res.resid.var() / s.var(), 3))"
+  },
+  {
+    "cat": "Anomalies",
+    "color": "#F0596B",
+    "title": "Supervision de serveurs",
+    "context": "Une équipe SRE veut repérer des comportements anormaux de serveurs à partir de plusieurs métriques simultanées, sans étiquettes d'incident.",
+    "data": {
+      "cols": [
+        "cpu_%",
+        "ram_%",
+        "latence_ms",
+        "req_s"
+      ],
+      "rows": [
+        [
+          "32",
+          "54",
+          "45",
+          "1200"
+        ],
+        [
+          "30",
+          "51",
+          "48",
+          "1180"
+        ],
+        [
+          "97",
+          "95",
+          "870",
+          "30"
+        ],
+        [
+          "34",
+          "55",
+          "44",
+          "1220"
+        ]
+      ],
+      "extra": [
+        "multivarié, sans étiquettes",
+        "une ligne clairement atypique (pic latence, chute req)"
+      ]
+    },
+    "answer": "isoforest",
+    "accept": [
+      "lof",
+      "ocsvm"
+    ],
+    "why": "Détection multivariée sans étiquettes : l'Isolation Forest est un excellent défaut, efficace et peu paramétré (fixez la contamination attendue). Le LOF capte des anomalies locales, One-Class SVM la « forme du normal ». Analysez les scores, pas seulement l'étiquette -1/1.",
+    "steps": [
+      "Définir ce qu'est une anomalie métier",
+      "Estimer la proportion attendue (contamination)",
+      "Ajuster une Isolation Forest",
+      "Trier par score d'anormalité",
+      "Inspecter et valider les cas remontés"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.ensemble import IsolationForest\n\ndf = pd.read_csv(\"donnees.csv\")            # cpu_%, ram_%, latence_ms, req_s\niso = IsolationForest(contamination=0.02, random_state=42).fit(df)\n\ndf[\"score\"] = iso.decision_function(df)    # plus bas = plus anormal\ndf[\"anomalie\"] = iso.predict(df) == -1\nprint(df.sort_values(\"score\").head())      # inspecter les cas remontés"
+  },
+  {
+    "cat": "Anomalies",
+    "color": "#F0596B",
+    "title": "Capteur unique",
+    "context": "Un seul capteur de température doit être surveillé : on veut signaler les valeurs aberrantes en temps réel, simplement.",
+    "data": {
+      "cols": [
+        "horodatage",
+        "temp_°C"
+      ],
+      "rows": [
+        [
+          "10:00",
+          "21.2"
+        ],
+        [
+          "10:01",
+          "21.4"
+        ],
+        [
+          "10:02",
+          "83.9"
+        ],
+        [
+          "10:03",
+          "21.1"
+        ]
+      ],
+      "extra": [
+        "une seule variable",
+        "une valeur clairement aberrante (83,9 °C)"
+      ]
+    },
+    "answer": "zscore_iqr",
+    "accept": [
+      "isoforest"
+    ],
+    "why": "Une seule variable : inutile de sortir l'artillerie. La méthode Z-score (si ~normale) ou IQR (robuste) est simple, transparente et efficace comme premier filtre. Le Z-score est lui-même sensible aux outliers → l'IQR est souvent préférable.",
+    "steps": [
+      "Choisir Z-score (~normal) ou IQR (robuste)",
+      "Fixer le seuil (3σ ou 1,5×IQR)",
+      "Signaler les points hors seuil",
+      "Inspecter : erreur de mesure ou vraie valeur ?",
+      "Décider du traitement (corriger / exclure / garder)"
+    ],
+    "code": "import pandas as pd\n\ndf = pd.read_csv(\"donnees.csv\")            # horodatage, temp_°C\nx = df[\"temp_°C\"]\n\n# méthode IQR (robuste, sans hypothèse de normalité)\nq1, q3 = x.quantile([0.25, 0.75]); iqr = q3 - q1\nlow, high = q1 - 1.5 * iqr, q3 + 1.5 * iqr\ndf[\"anomalie\"] = (x < low) | (x > high)\nprint(df[df[\"anomalie\"]])                  # inspecter avant de décider"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Comparer à une valeur cible",
+    "context": "Un service promet une livraison en 30 minutes. Sur 60 livraisons, le temps moyen diffère-t-il significativement de 30 ?",
+    "data": {
+      "cols": [
+        "livraison",
+        "temps_min"
+      ],
+      "rows": [
+        [
+          "#01",
+          "33"
+        ],
+        [
+          "#02",
+          "28"
+        ],
+        [
+          "#03",
+          "41"
+        ],
+        [
+          "#04",
+          "31"
+        ]
+      ],
+      "extra": [
+        "un seul échantillon vs une valeur de référence (30)",
+        "temps ~normal"
+      ]
+    },
+    "answer": "ttest_1samp",
+    "accept": [
+      "wilcoxon_1samp"
+    ],
+    "why": "On compare la moyenne d'un seul échantillon à une valeur de référence connue (30) : c'est le test t à un échantillon (si ~normal), sinon Wilcoxon à un échantillon. Fixez la valeur de référence et α avant, et rapportez la taille d'effet.",
+    "steps": [
+      "Définir la valeur de référence, H0 et α",
+      "Vérifier la normalité de l'échantillon",
+      "Appliquer le test t à un échantillon",
+      "Comparer la p-value à α",
+      "Rapporter la taille d'effet"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # livraison, temps_min\nx = df[\"temps_min\"]\nprint(\"normalité:\", stats.shapiro(x).pvalue)\n\nt, p = stats.ttest_1samp(x, popmean=30)    # comparer la moyenne à 30 min\nprint(f\"moyenne = {x.mean():.1f} | p = {p:.4f}\")"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Trois interfaces, mêmes utilisateurs",
+    "context": "Chaque utilisateur a testé 3 interfaces et leur a donné un score. On veut comparer les 3 conditions sur les mêmes sujets.",
+    "data": {
+      "cols": [
+        "user",
+        "UI_A",
+        "UI_B",
+        "UI_C"
+      ],
+      "rows": [
+        [
+          "#1",
+          "6",
+          "8",
+          "5"
+        ],
+        [
+          "#2",
+          "7",
+          "7",
+          "6"
+        ],
+        [
+          "#3",
+          "5",
+          "9",
+          "4"
+        ],
+        [
+          "#4",
+          "8",
+          "8",
+          "7"
+        ]
+      ],
+      "extra": [
+        "mêmes sujets sous 3 conditions (mesures répétées)",
+        "scores ordinaux"
+      ]
+    },
+    "answer": "friedman",
+    "accept": [
+      "anova"
+    ],
+    "why": "Mêmes sujets évalués sous 3 conditions ou plus : c'est un plan à mesures répétées. Le test de Friedman (non-paramétrique, sur les rangs) est adapté à des scores ordinaux. S'il est significatif, un post-hoc (Nemenyi) localise les différences. La version paramétrique est l'ANOVA à mesures répétées.",
+    "steps": [
+      "Vérifier l'appariement (mêmes sujets, conditions alignées)",
+      "Poser H0/H1 et fixer α",
+      "Appliquer le test de Friedman",
+      "Si significatif, réaliser un post-hoc (Nemenyi)",
+      "Conclure sur les conditions qui diffèrent"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # user, UI_A, UI_B, UI_C\nstat, p = stats.friedmanchisquare(df[\"UI_A\"], df[\"UI_B\"], df[\"UI_C\"])\nprint(f\"Friedman p = {p:.4f}\")             # si significatif -> post-hoc de Nemenyi"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Deux distributions entières",
+    "context": "Vous comparez la distribution des temps de réponse de deux serveurs. Ce ne sont pas les moyennes qui vous intéressent, mais la forme entière des distributions.",
+    "data": {
+      "cols": [
+        "serveur",
+        "temps_ms"
+      ],
+      "rows": [
+        [
+          "A",
+          "45"
+        ],
+        [
+          "A",
+          "52"
+        ],
+        [
+          "B",
+          "41"
+        ],
+        [
+          "B",
+          "220"
+        ]
+      ],
+      "extra": [
+        "on compare la forme entière, pas juste la moyenne",
+        "variables continues"
+      ]
+    },
+    "answer": "ks_test",
+    "accept": [
+      "mannwhitney"
+    ],
+    "why": "L'objectif est de comparer deux distributions dans leur ensemble (forme, dispersion), pas seulement leurs moyennes : le test de Kolmogorov-Smirnov à deux échantillons est adapté. Complétez par des ECDF superposées pour visualiser l'écart.",
+    "steps": [
+      "Poser H0 (mêmes distributions) et fixer α",
+      "Superposer les ECDF / histogrammes",
+      "Appliquer le test de Kolmogorov-Smirnov",
+      "Comparer la p-value à α",
+      "Décrire où les distributions diffèrent"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # serveur, temps_ms\na = df[df.serveur == \"A\"][\"temps_ms\"]\nb = df[df.serveur == \"B\"][\"temps_ms\"]\n\nstat, p = stats.ks_2samp(a, b)             # compare les distributions entières\nprint(f\"KS = {stat:.3f} | p = {p:.4f}\")"
+  },
+  {
+    "cat": "Régression",
+    "color": "#6D5EF6",
+    "title": "Station météo — plusieurs cibles",
+    "context": "À partir de caractéristiques d'un site, une station veut prédire SIMULTANÉMENT trois grandeurs : température, humidité et pression. Les trois sorties sont corrélées entre elles.",
+    "data": {
+      "cols": [
+        "altitude",
+        "pente",
+        "couvert",
+        "dist_mer",
+        "→ temp°C",
+        "→ humid%",
+        "→ press"
+      ],
+      "rows": [
+        [
+          "120",
+          "4",
+          "forêt",
+          "8",
+          "14.2",
+          "78",
+          "1013"
+        ],
+        [
+          "1450",
+          "22",
+          "roche",
+          "210",
+          "3.1",
+          "55",
+          "854"
+        ],
+        [
+          "30",
+          "1",
+          "urbain",
+          "2",
+          "17.8",
+          "69",
+          "1018"
+        ],
+        [
+          "780",
+          "12",
+          "prairie",
+          "95",
+          "9.4",
+          "62",
+          "931"
+        ]
+      ],
+      "extra": [
+        "3 colonnes cibles à prédire en même temps (multi-output)",
+        "les cibles sont corrélées entre elles"
+      ]
+    },
+    "answer": "rf",
+    "accept": [
+      "gbm"
+    ],
+    "why": "Il y a plusieurs cibles à prédire d'un coup : c'est un problème multi-sorties. Le Random Forest gère nativement plusieurs cibles. Pour un boosting, on enveloppe le modèle dans un MultiOutputRegressor (un modèle par cible) — au prix d'ignorer la corrélation entre sorties. Évaluez chaque cible séparément.",
+    "steps": [
+      "Explorer les features ET les corrélations entre les cibles",
+      "Séparer train / test",
+      "Construire un pipeline : imputation + encodage",
+      "Entraîner un Random Forest multi-sorties (y à plusieurs colonnes)",
+      "Évaluer chaque cible séparément (une métrique par sortie)"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.ensemble import RandomForestRegressor\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import mean_absolute_error\n\ndf = pd.read_csv(\"donnees.csv\")            # altitude, pente, couvert, dist_mer + temp, humid, press\nX = pd.get_dummies(df[[\"altitude\", \"pente\", \"couvert\", \"dist_mer\"]])\nY = df[[\"temp\", \"humid\", \"press\"]]         # plusieurs colonnes cibles\n\nX_tr, X_te, Y_tr, Y_te = train_test_split(X, Y, test_size=0.2, random_state=42)\nmodel = RandomForestRegressor(n_estimators=400, n_jobs=-1, random_state=42)\nmodel.fit(X_tr, Y_tr)                       # multi-sorties natif\n\npred = model.predict(X_te)\nfor i, col in enumerate(Y.columns):         # une métrique par cible\n    print(col, \"MAE =\", round(mean_absolute_error(Y_te[col], pred[:, i]), 2))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Scoring d'appétence — 180 variables",
+    "context": "Une banque veut prédire l'appétence d'un client à un produit. Le jeu contient 180 variables (démographie, historique, comportement web), dont beaucoup sont redondantes ou peu informatives.",
+    "data": {
+      "cols": [
+        "age",
+        "revenu",
+        "anciennete",
+        "clics_30j",
+        "emails_ouv",
+        "paniers",
+        "…",
+        "achat"
+      ],
+      "rows": [
+        [
+          "34",
+          "2800",
+          "2",
+          "12",
+          "4",
+          "1",
+          "…",
+          "0"
+        ],
+        [
+          "51",
+          "5200",
+          "10",
+          "3",
+          "0",
+          "0",
+          "…",
+          "1"
+        ],
+        [
+          "27",
+          "1900",
+          "1",
+          "28",
+          "9",
+          "3",
+          "…",
+          "0"
+        ],
+        [
+          "44",
+          "4100",
+          "7",
+          "6",
+          "2",
+          "0",
+          "…",
+          "1"
+        ]
+      ],
+      "extra": [
+        "180 variables, beaucoup redondantes ou peu informatives",
+        "classes ~ équilibrées"
+      ]
+    },
+    "answer": "gbm",
+    "accept": [
+      "rf",
+      "linreg_reg"
+    ],
+    "why": "Beaucoup de variables dont un fort bruit : le gradient boosting est robuste et gère nativement des features peu utiles. Ajoutez une sélection de variables (importance par permutation, ou pénalité L1 sur une baseline linéaire) évaluée EN validation croisée pour réduire le bruit et le sur-apprentissage — jamais sur le test.",
+    "steps": [
+      "Explorer et repérer les variables redondantes / constantes",
+      "Séparer train / test de façon stratifiée",
+      "Construire un pipeline (imputation + encodage)",
+      "Sélectionner les variables (importance de permutation / L1) DANS la validation croisée",
+      "Entraîner un gradient boosting sur les variables retenues",
+      "Évaluer sur le test et comparer avec/sans sélection"
+    ],
+    "code": "import pandas as pd\nimport lightgbm as lgb\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.inspection import permutation_importance\nfrom sklearn.metrics import roc_auc_score\n\ndf = pd.read_csv(\"donnees.csv\")            # 180 variables + achat\nX = df.drop(columns=[\"achat\"]); y = df[\"achat\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2,\n                                          stratify=y, random_state=42)\n# validation prise DANS le train : le test reste intouché jusqu'à la fin\nX_fit, X_val, y_fit, y_val = train_test_split(X_tr, y_tr, test_size=0.25,\n                                              stratify=y_tr, random_state=42)\n\nbase = lgb.LGBMClassifier(n_estimators=500, learning_rate=0.05).fit(X_fit, y_fit)\n\n# sélection par importance de permutation, mesurée sur la VALIDATION\nimp = permutation_importance(base, X_val, y_val, n_repeats=5,\n                             scoring=\"roc_auc\", random_state=42)\nkeep = X.columns[imp.importances_mean > 0]\nprint(\"variables retenues:\", len(keep))\n\n# modèle final sur tout le train, évalué une seule fois sur le test\nmodel = lgb.LGBMClassifier(n_estimators=800, learning_rate=0.03).fit(X_tr[keep], y_tr)\nprint(\"AUC test =\", roc_auc_score(y_te, model.predict_proba(X_te[keep])[:, 1]))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Biomarqueurs (p ≫ n)",
+    "context": "Un laboratoire veut classer un statut pathologique à partir de 1 800 biomarqueurs mesurés sur seulement 240 patients. La plupart des marqueurs sont sans lien avec la maladie.",
+    "data": {
+      "cols": [
+        "bio_0001",
+        "bio_0002",
+        "bio_0003",
+        "…",
+        "statut"
+      ],
+      "rows": [
+        [
+          "0.12",
+          "-1.44",
+          "0.03",
+          "…",
+          "sain"
+        ],
+        [
+          "-0.88",
+          "0.21",
+          "1.10",
+          "…",
+          "malade"
+        ],
+        [
+          "0.34",
+          "0.05",
+          "-0.77",
+          "…",
+          "sain"
+        ],
+        [
+          "1.02",
+          "-0.19",
+          "0.44",
+          "…",
+          "malade"
+        ]
+      ],
+      "extra": [
+        "1 800 variables · 240 patients (p ≫ n)",
+        "la majorité des biomarqueurs sont non informatifs"
+      ]
+    },
+    "answer": "logreg",
+    "accept": [
+      "gbm",
+      "svm"
+    ],
+    "why": "Bien plus de variables que de patients : il faut à la fois classer ET sélectionner. Une régression logistique à pénalité L1 (Lasso) met à zéro les biomarqueurs inutiles et produit un modèle parcimonieux et interprétable. Standardisez, et validez par une CV répétée vu le peu de patients.",
+    "steps": [
+      "Constater p ≫ n et le bruit massif",
+      "Séparer train / test (stratifié)",
+      "Standardiser les variables (obligatoire)",
+      "Ajuster une régression logistique pénalisée L1 (sélection intégrée)",
+      "Inspecter les biomarqueurs retenus (coefficients non nuls)",
+      "Valider par validation croisée répétée"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.model_selection import cross_val_score, RepeatedStratifiedKFold\n\ndf = pd.read_csv(\"donnees.csv\")            # bio_0001 ... bio_1800, statut\nX = df.filter(like=\"bio_\"); y = (df[\"statut\"] == \"malade\").astype(int)\n\n# régression logistique pénalisée L1 : classe ET sélectionne\nmodel = make_pipeline(StandardScaler(),\n    LogisticRegression(penalty=\"l1\", solver=\"liblinear\", C=0.1, max_iter=2000))\nmodel.fit(X, y)\nprint(\"biomarqueurs retenus:\", int((model[-1].coef_[0] != 0).sum()))\n\ncv = RepeatedStratifiedKFold(n_splits=5, n_repeats=3, random_state=42)\nprint(\"AUC =\", cross_val_score(model, X, y, cv=cv, scoring=\"roc_auc\").mean())"
+  },
+  {
+    "cat": "Clustering",
+    "color": "#12B39A",
+    "title": "Segmentation sur 40 variables bruitées",
+    "context": "On veut segmenter des utilisateurs décrits par 40 variables comportementales, dont beaucoup sont corrélées et bruitées. Aucune étiquette.",
+    "data": {
+      "cols": [
+        "var_01",
+        "var_02",
+        "var_03",
+        "var_04",
+        "…"
+      ],
+      "rows": [
+        [
+          "0.98",
+          "0.12",
+          "1.20",
+          "0.04",
+          "…"
+        ],
+        [
+          "0.10",
+          "0.91",
+          "0.15",
+          "0.88",
+          "…"
+        ],
+        [
+          "0.95",
+          "0.09",
+          "1.31",
+          "0.02",
+          "…"
+        ],
+        [
+          "0.11",
+          "0.87",
+          "0.19",
+          "0.90",
+          "…"
+        ]
+      ],
+      "extra": [
+        "40 variables corrélées et bruitées",
+        "objectif = segments interprétables"
+      ]
+    },
+    "answer": "kmeans",
+    "accept": [
+      "gmm"
+    ],
+    "why": "Beaucoup de variables corrélées et bruitées en clustering : réduisez d'abord avec une PCA (débruitage + décorrélation) APRÈS standardisation, puis appliquez k-means sur les composantes. Choisissez k via le coude + silhouette. Le GMM est une alternative si les groupes sont elliptiques.",
+    "steps": [
+      "Standardiser les variables",
+      "Réduire la dimension avec une PCA (débruitage)",
+      "Choisir k (coude + silhouette) sur les composantes",
+      "Appliquer k-means",
+      "Interpréter les segments en revenant aux variables d'origine"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.decomposition import PCA\nfrom sklearn.cluster import KMeans\nfrom sklearn.metrics import silhouette_score\n\ndf = pd.read_csv(\"donnees.csv\")            # var_01 ... var_40\nXs = StandardScaler().fit_transform(df)\nXr = PCA(n_components=0.9, random_state=42).fit_transform(Xs)   # débruitage\n\nfor k in range(2, 7):                       # choisir k sur les composantes\n    lbl = KMeans(n_clusters=k, n_init=10, random_state=42).fit_predict(Xr)\n    print(k, round(silhouette_score(Xr, lbl), 3))\n\ndf[\"segment\"] = KMeans(n_clusters=4, n_init=10, random_state=42).fit_predict(Xr)\nprint(df.groupby(\"segment\").mean())         # interpréter via variables d'origine"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Deux cépages au microscope",
+    "context": "Classer deux variétés à partir de mesures physico-chimiques. Une variété est nettement plus dispersée que l'autre.",
+    "data": {
+      "cols": [
+        "acidite",
+        "sucre",
+        "densite",
+        "classe"
+      ],
+      "rows": [
+        [
+          "3.1",
+          "18.2",
+          "0.992",
+          "A"
+        ],
+        [
+          "3.0",
+          "19.0",
+          "0.991",
+          "A"
+        ],
+        [
+          "4.8",
+          "9.5",
+          "0.998",
+          "B"
+        ],
+        [
+          "2.2",
+          "27.0",
+          "0.985",
+          "B"
+        ]
+      ],
+      "extra": [
+        "2 classes ~gaussiennes mais de dispersions très différentes",
+        "petit jeu propre"
+      ]
+    },
+    "answer": "qda",
+    "accept": [
+      "lda",
+      "svm"
+    ],
+    "why": "Les classes sont ~gaussiennes MAIS avec des covariances très différentes : la QDA (une covariance par classe, frontières courbes) est adaptée, là où la LDA — qui suppose une covariance commune — sous-performe.",
+    "steps": [
+      "Explorer et comparer la dispersion de chaque classe",
+      "Séparer train / test",
+      "Ajuster une QDA (covariance par classe)",
+      "Comparer à la LDA",
+      "Évaluer sur le test"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis, LinearDiscriminantAnalysis\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import accuracy_score\n\ndf = pd.read_csv(\"donnees.csv\")            # acidite, sucre, densite, classe\n# comparer la dispersion de chaque classe (covariances différentes ?)\nprint(df.groupby(\"classe\").cov())\n\nX = df.drop(columns=[\"classe\"]); y = df[\"classe\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25,\n                                          stratify=y, random_state=42)\n\nqda = QuadraticDiscriminantAnalysis().fit(X_tr, y_tr)   # covariance par classe\nlda = LinearDiscriminantAnalysis().fit(X_tr, y_tr)       # covariance commune\nprint(\"QDA:\", accuracy_score(y_te, qda.predict(X_te)))\nprint(\"LDA:\", accuracy_score(y_te, lda.predict(X_te)))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Trois classes gaussiennes",
+    "context": "Classer trois espèces à partir de mesures morphologiques. Les classes sont approximativement gaussiennes et de dispersions comparables.",
+    "data": {
+      "cols": [
+        "longueur",
+        "largeur",
+        "poids",
+        "espece"
+      ],
+      "rows": [
+        [
+          "5.1",
+          "3.5",
+          "1.2",
+          "A"
+        ],
+        [
+          "6.2",
+          "2.9",
+          "1.8",
+          "B"
+        ],
+        [
+          "7.0",
+          "3.2",
+          "2.4",
+          "C"
+        ],
+        [
+          "5.9",
+          "3.0",
+          "1.6",
+          "B"
+        ]
+      ],
+      "extra": [
+        "classes ~gaussiennes, covariances proches",
+        "3 classes, jeu de taille moyenne"
+      ]
+    },
+    "answer": "lda",
+    "accept": [
+      "logreg",
+      "qda"
+    ],
+    "why": "Classes gaussiennes et de covariances similaires : la LDA est une baseline rapide et stable, et sert en prime de réduction de dimension supervisée. Si les dispersions divergeaient, on passerait à la QDA.",
+    "steps": [
+      "Explorer la distribution des classes",
+      "Séparer train / test",
+      "Standardiser les variables",
+      "Ajuster une LDA",
+      "Évaluer sur le test"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.discriminant_analysis import LinearDiscriminantAnalysis\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import classification_report\n\ndf = pd.read_csv(\"donnees.csv\")            # longueur, largeur, poids, espece\nX = df.drop(columns=[\"espece\"]); y = df[\"espece\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25,\n                                          stratify=y, random_state=42)\n\nmodel = make_pipeline(StandardScaler(), LinearDiscriminantAnalysis())\nmodel.fit(X_tr, y_tr)\nprint(classification_report(y_te, model.predict(X_te)))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Filtre anti-spam express",
+    "context": "Classer des emails spam / non-spam très rapidement, avec peu de ressources de calcul.",
+    "data": {
+      "cols": [
+        "texte",
+        "label"
+      ],
+      "rows": [
+        [
+          "« Gagnez 1000€ maintenant cliquez ici »",
+          "spam"
+        ],
+        [
+          "« Réunion projet demain 10h »",
+          "ham"
+        ],
+        [
+          "« Offre exclusive viagra pas cher »",
+          "spam"
+        ],
+        [
+          "« Facture jointe, merci »",
+          "ham"
+        ]
+      ],
+      "extra": [
+        "texte, besoin d'une baseline ultra-rapide",
+        "classes ~équilibrées"
+      ]
+    },
+    "answer": "naivebayes",
+    "accept": [
+      "tfidf_logreg"
+    ],
+    "why": "Texte + contrainte de rapidité extrême : le Naive Bayes multinomial est quasi instantané et redoutablement efficace comme premier filtre. La régression logistique reste l'alternative si l'on veut un peu plus de finesse.",
+    "steps": [
+      "Nettoyer le texte",
+      "Séparer train / test avant vectorisation",
+      "Vectoriser en TF-IDF",
+      "Entraîner un Naive Bayes multinomial",
+      "Évaluer et comparer à la logistique"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.naive_bayes import MultinomialNB\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import classification_report\n\ndf = pd.read_csv(\"donnees.csv\")            # texte, label\nX_tr, X_te, y_tr, y_te = train_test_split(\n    df[\"texte\"], df[\"label\"], test_size=0.2,\n    stratify=df[\"label\"], random_state=42)\n\nmodel = make_pipeline(TfidfVectorizer(), MultinomialNB())   # quasi instantané\nmodel.fit(X_tr, y_tr)\nprint(classification_report(y_te, model.predict(X_te)))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Type de couverture forestière",
+    "context": "Prédire le type de forêt (7 classes) à partir de variables cartographiques, sur un très gros volume de parcelles.",
+    "data": {
+      "cols": [
+        "altitude",
+        "pente",
+        "dist_eau",
+        "ensoleil",
+        "type"
+      ],
+      "rows": [
+        [
+          "2596",
+          "3",
+          "258",
+          "221",
+          "2"
+        ],
+        [
+          "2804",
+          "9",
+          "268",
+          "234",
+          "5"
+        ],
+        [
+          "3120",
+          "18",
+          "120",
+          "198",
+          "1"
+        ],
+        [
+          "2650",
+          "6",
+          "300",
+          "220",
+          "2"
+        ]
+      ],
+      "extra": [
+        "7 classes, plusieurs centaines de milliers de lignes",
+        "classes un peu déséquilibrées"
+      ]
+    },
+    "answer": "gbm",
+    "accept": [
+      "rf",
+      "catboost"
+    ],
+    "why": "Multiclasse tabulaire sur gros volume : le gradient boosting (LightGBM) est le choix par défaut, rapide et performant. Jugez avec le F1 macro pour ne pas écraser les classes minoritaires.",
+    "steps": [
+      "Explorer et mesurer l'équilibre des 7 classes",
+      "Séparer train / test de façon stratifiée",
+      "Choisir la métrique (F1 macro)",
+      "Entraîner un gradient boosting multiclasse",
+      "Évaluer sur le test et analyser les confusions"
+    ],
+    "code": "import pandas as pd\nimport lightgbm as lgb\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import f1_score\n\ndf = pd.read_csv(\"donnees.csv\")            # altitude, pente, dist_eau, ensoleil, type\nprint(df[\"type\"].value_counts(normalize=True))   # équilibre des 7 classes\n\nX = df.drop(columns=[\"type\"]); y = df[\"type\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2,\n                                          stratify=y, random_state=42)\n\nmodel = lgb.LGBMClassifier(objective=\"multiclass\", n_estimators=800,\n                           learning_rate=0.05).fit(X_tr, y_tr)\nprint(\"F1 macro =\", f1_score(y_te, model.predict(X_te), average=\"macro\"))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Score de risque… avec un piège",
+    "context": "Prédire un défaut de paiement. Le jeu contient une colonne « montant_recouvré », qui n'est connue qu'APRÈS le défaut.",
+    "data": {
+      "cols": [
+        "revenu",
+        "dette",
+        "montant_recouvre",
+        "defaut"
+      ],
+      "rows": [
+        [
+          "2800",
+          "12000",
+          "0",
+          "0"
+        ],
+        [
+          "1900",
+          "24000",
+          "8300",
+          "1"
+        ],
+        [
+          "4200",
+          "9000",
+          "0",
+          "0"
+        ],
+        [
+          "1500",
+          "31000",
+          "15000",
+          "1"
+        ]
+      ],
+      "extra": [
+        "'montant_recouvre' n'existe qu'APRÈS la cible (fuite !)",
+        "un modèle naïf donnerait une AUC quasi parfaite… suspecte"
+      ]
+    },
+    "answer": "gbm",
+    "accept": [
+      "logreg"
+    ],
+    "why": "Le piège est une FUITE de données : « montant_recouvré » est postérieur à la cible et l'encode indirectement. Il faut le RETIRER avant de modéliser — sinon le score est irréaliste et s'effondre en production. Le modèle (boosting) est secondaire ici.",
+    "steps": [
+      "Explorer et repérer une variable connue seulement APRÈS la cible",
+      "Retirer la variable qui fuit",
+      "Séparer train / test",
+      "Construire un pipeline (imputation + encodage)",
+      "Entraîner un gradient boosting",
+      "Évaluer honnêtement (l'AUC doit redevenir réaliste)"
+    ],
+    "code": "import pandas as pd\nimport lightgbm as lgb\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import roc_auc_score\n\ndf = pd.read_csv(\"donnees.csv\")            # revenu, dette, montant_recouvre, defaut\n\n# PIÈGE : 'montant_recouvre' n'est connu qu'APRÈS le défaut -> fuite. On le retire.\ndf = df.drop(columns=[\"montant_recouvre\"])\n\nX = df.drop(columns=[\"defaut\"]); y = df[\"defaut\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2,\n                                          stratify=y, random_state=42)\n\nmodel = lgb.LGBMClassifier(n_estimators=500, learning_rate=0.05).fit(X_tr, y_tr)\n# l'AUC redevient réaliste (et non ~1.0 comme avec la variable qui fuit)\nprint(\"AUC =\", roc_auc_score(y_te, model.predict_proba(X_te)[:, 1]))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Le dernier pourcent (compétition)",
+    "context": "Fin d'une compétition tabulaire : vous disposez de plusieurs bons modèles diversifiés et bien réglés, et cherchez le tout dernier gain.",
+    "data": {
+      "cols": [
+        "f01",
+        "f02",
+        "…",
+        "f20",
+        "cible"
+      ],
+      "rows": [
+        [
+          "0.21",
+          "1.02",
+          "…",
+          "3",
+          "1"
+        ],
+        [
+          "-0.88",
+          "0.10",
+          "…",
+          "1",
+          "0"
+        ],
+        [
+          "0.34",
+          "-0.5",
+          "…",
+          "7",
+          "1"
+        ],
+        [
+          "1.02",
+          "0.44",
+          "…",
+          "2",
+          "0"
+        ]
+      ],
+      "extra": [
+        "modèles de base déjà réglés et diversifiés",
+        "objectif : grappiller le dernier pourcent"
+      ]
+    },
+    "answer": "stacking",
+    "accept": [
+      "gbm"
+    ],
+    "why": "Des modèles de base performants et DIVERSIFIÉS (erreurs peu corrélées) : les combiner via un méta-modèle (stacking, prédictions out-of-fold) apporte le dernier gain. À réserver à la fin, car le gain est marginal.",
+    "steps": [
+      "Régler de bons modèles de base individuellement",
+      "Choisir des modèles diversifiés",
+      "Générer des prédictions out-of-fold (cv)",
+      "Entraîner un méta-modèle simple par-dessus",
+      "Évaluer le gain vs le meilleur modèle seul"
+    ],
+    "code": "import pandas as pd\nimport lightgbm as lgb\nfrom sklearn.linear_model import LogisticRegression\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.ensemble import StackingClassifier\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import roc_auc_score\n\ndf = pd.read_csv(\"donnees.csv\")            # f01..f20, cible\nX = df.drop(columns=[\"cible\"]); y = df[\"cible\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2,\n                                          stratify=y, random_state=42)\n\n# modèles de base diversifiés + méta-modèle sur prédictions out-of-fold\nmodel = StackingClassifier(\n    estimators=[(\"lgb\", lgb.LGBMClassifier()),\n                (\"knn\", KNeighborsClassifier()),\n                (\"lr\",  LogisticRegression(max_iter=1000))],\n    final_estimator=LogisticRegression(), cv=5)\nmodel.fit(X_tr, y_tr)\nprint(\"AUC =\", roc_auc_score(y_te, model.predict_proba(X_te)[:, 1]))"
+  },
+  {
+    "cat": "Séries temporelles",
+    "color": "#F45D9C",
+    "title": "Consommation électrique mensuelle",
+    "context": "Prévoir la consommation mensuelle à 12 mois. Tendance à la hausse et forte saisonnalité annuelle, sans variable explicative.",
+    "data": {
+      "cols": [
+        "mois",
+        "conso_MWh"
+      ],
+      "rows": [
+        [
+          "2022-12",
+          "920"
+        ],
+        [
+          "2023-01",
+          "1010"
+        ],
+        [
+          "2023-07",
+          "640"
+        ],
+        [
+          "2023-12",
+          "995"
+        ]
+      ],
+      "extra": [
+        "tendance + saisonnalité annuelle marquées",
+        "aucune variable externe"
+      ]
+    },
+    "answer": "ets",
+    "accept": [
+      "prophet",
+      "arima"
+    ],
+    "why": "Tendance et saisonnalité claires, série univariée : le lissage exponentiel de Holt-Winters (ETS) est une baseline simple, robuste et souvent difficile à battre. Prophet/ARIMA sont des alternatives.",
+    "steps": [
+      "Indexer la série à fréquence mensuelle régulière",
+      "Choisir tendance et saisonnalité (additives/multiplicatives)",
+      "Fixer la période saisonnière",
+      "Ajuster le lissage exponentiel (Holt-Winters)",
+      "Valider sur une fenêtre temporelle finale"
+    ],
+    "code": "import pandas as pd\nfrom statsmodels.tsa.holtwinters import ExponentialSmoothing\n\ndf = pd.read_csv(\"donnees.csv\")            # mois, conso_MWh\ns = df.set_index(pd.to_datetime(df[\"mois\"]))[\"conso_MWh\"].asfreq(\"MS\")\n\n# lissage exponentiel : tendance additive + saisonnalité annuelle (12)\nmodel = ExponentialSmoothing(s, trend=\"add\",\n        seasonal=\"add\", seasonal_periods=12).fit()\nforecast = model.forecast(12)\nprint(forecast)"
+  },
+  {
+    "cat": "Analyse de survie",
+    "color": "#B5495B",
+    "title": "Durée de vie de pompes",
+    "context": "Estimer la probabilité de survie de pompes industrielles. Beaucoup sont encore en service au moment de l'analyse.",
+    "data": {
+      "cols": [
+        "pompe",
+        "duree_jours",
+        "panne"
+      ],
+      "rows": [
+        [
+          "P01",
+          "420",
+          "1"
+        ],
+        [
+          "P02",
+          "900",
+          "0"
+        ],
+        [
+          "P03",
+          "150",
+          "1"
+        ],
+        [
+          "P04",
+          "760",
+          "0"
+        ]
+      ],
+      "extra": [
+        "durée + indicateur d'événement (panne 1/0)",
+        "pompes encore en service = censurées (0)"
+      ]
+    },
+    "answer": "kaplan",
+    "accept": [],
+    "why": "Analyse de durées jusqu'à un événement, avec des observations CENSURÉES (pas encore tombées en panne) : l'estimateur de Kaplan-Meier estime et visualise la survie sans biaiser sur les censures.",
+    "steps": [
+      "Préparer la durée et l'indicateur d'événement (censure)",
+      "Identifier les sujets censurés",
+      "Ajuster l'estimateur de Kaplan-Meier",
+      "Tracer la courbe de survie",
+      "Comparer éventuellement des sous-groupes"
+    ],
+    "code": "import pandas as pd\nfrom lifelines import KaplanMeierFitter\n\ndf = pd.read_csv(\"donnees.csv\")            # pompe, duree_jours, panne (1/0)\nkmf = KaplanMeierFitter()\nkmf.fit(durations=df[\"duree_jours\"], event_observed=df[\"panne\"])   # 0 = censuré\nkmf.plot_survival_function()\nprint(kmf.median_survival_time_)           # durée de vie médiane"
+  },
+  {
+    "cat": "Analyse de survie",
+    "color": "#B5495B",
+    "title": "Facteurs de départ des clients",
+    "context": "Comprendre quelles variables accélèrent la résiliation (temps jusqu'au départ). De nombreux clients sont encore actifs.",
+    "data": {
+      "cols": [
+        "client",
+        "mois_actif",
+        "resilie",
+        "forfait",
+        "support"
+      ],
+      "rows": [
+        [
+          "C1",
+          "8",
+          "1",
+          "Basic",
+          "3"
+        ],
+        [
+          "C2",
+          "36",
+          "0",
+          "Premium",
+          "0"
+        ],
+        [
+          "C3",
+          "5",
+          "1",
+          "Basic",
+          "5"
+        ],
+        [
+          "C4",
+          "24",
+          "0",
+          "Premium",
+          "1"
+        ]
+      ],
+      "extra": [
+        "durée jusqu'à résiliation + covariables",
+        "clients actifs = censurés"
+      ]
+    },
+    "answer": "coxph",
+    "accept": [],
+    "why": "On veut l'EFFET de variables sur le risque de départ (pas seulement la courbe) avec de la censure : le modèle de Cox fournit des hazard ratios interprétables par variable.",
+    "steps": [
+      "Préparer durée, événement et covariables",
+      "Encoder les variables catégorielles",
+      "Ajuster le modèle de Cox",
+      "Vérifier l'hypothèse de proportionnalité des risques",
+      "Lire les hazard ratios"
+    ],
+    "code": "import pandas as pd\nfrom lifelines import CoxPHFitter\n\ndf = pd.read_csv(\"donnees.csv\")            # client, mois_actif, resilie, forfait, support\nd = pd.get_dummies(df.drop(columns=[\"client\"]), columns=[\"forfait\"], drop_first=True)\n\ncph = CoxPHFitter().fit(d, duration_col=\"mois_actif\", event_col=\"resilie\")\ncph.print_summary()                        # hazard ratio par variable\ncph.check_assumptions(d)                    # proportionnalité des risques"
+  },
+  {
+    "cat": "Analyse de survie",
+    "color": "#B5495B",
+    "title": "Essai clinique : traitement vs placebo",
+    "context": "Comparer la survie de deux groupes de patients (traitement vs placebo) sur un suivi de plusieurs mois.",
+    "data": {
+      "cols": [
+        "patient",
+        "groupe",
+        "duree_mois",
+        "deces"
+      ],
+      "rows": [
+        [
+          "#1",
+          "traitement",
+          "22",
+          "0"
+        ],
+        [
+          "#2",
+          "placebo",
+          "9",
+          "1"
+        ],
+        [
+          "#3",
+          "traitement",
+          "18",
+          "1"
+        ],
+        [
+          "#4",
+          "placebo",
+          "6",
+          "1"
+        ]
+      ],
+      "extra": [
+        "deux groupes, durée + événement (décès)",
+        "censure présente"
+      ]
+    },
+    "answer": "logrank",
+    "accept": [
+      "kaplan"
+    ],
+    "why": "Comparer statistiquement les COURBES de survie de deux groupes : le test du log-rank est l'outil dédié. On visualise en parallèle avec Kaplan-Meier pour interpréter.",
+    "steps": [
+      "Séparer les deux groupes (durées + événements)",
+      "Poser H0 (mêmes courbes de survie) et fixer α",
+      "Appliquer le test du log-rank",
+      "Visualiser les courbes de Kaplan-Meier",
+      "Conclure sur la différence de survie"
+    ],
+    "code": "import pandas as pd\nfrom lifelines.statistics import logrank_test\n\ndf = pd.read_csv(\"donnees.csv\")            # patient, groupe, duree_mois, deces\na = df[df.groupe == \"traitement\"]; b = df[df.groupe == \"placebo\"]\n\nres = logrank_test(a[\"duree_mois\"], b[\"duree_mois\"],\n                   event_observed_A=a[\"deces\"], event_observed_B=b[\"deces\"])\nprint(f\"log-rank p = {res.p_value:.4f}\")"
+  },
+  {
+    "cat": "Régression",
+    "color": "#6D5EF6",
+    "title": "Calibration d'un capteur (petit jeu)",
+    "context": "On dispose de seulement 35 points de calibration coûteux. On veut prédire la vraie valeur AVEC une incertitude fiable.",
+    "data": {
+      "cols": [
+        "signal_brut",
+        "temperature",
+        "valeur_vraie"
+      ],
+      "rows": [
+        [
+          "1.02",
+          "21",
+          "4.9"
+        ],
+        [
+          "2.44",
+          "19",
+          "10.1"
+        ],
+        [
+          "0.51",
+          "25",
+          "2.6"
+        ],
+        [
+          "3.10",
+          "20",
+          "14.8"
+        ]
+      ],
+      "extra": [
+        "seulement 35 points",
+        "besoin d'une incertitude par prédiction"
+      ]
+    },
+    "answer": "gpr",
+    "accept": [
+      "quantile"
+    ],
+    "why": "Très petit jeu et besoin d'une incertitude calibrée (barres d'erreur) : le processus gaussien fournit une moyenne ET un écart-type par prédiction, idéal ici.",
+    "steps": [
+      "Standardiser les variables",
+      "Choisir un noyau (RBF + bruit)",
+      "Ajuster le processus gaussien sur le petit jeu",
+      "Exploiter l'écart-type prédit comme incertitude",
+      "Évaluer sur le test"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.gaussian_process import GaussianProcessRegressor\nfrom sklearn.gaussian_process.kernels import RBF, WhiteKernel\nfrom sklearn.model_selection import train_test_split\n\ndf = pd.read_csv(\"donnees.csv\")            # signal_brut, temperature, valeur_vraie\nX = df.drop(columns=[\"valeur_vraie\"]); y = df[\"valeur_vraie\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, random_state=42)\n\ngpr = make_pipeline(StandardScaler(),\n    GaussianProcessRegressor(kernel=RBF() + WhiteKernel(), normalize_y=True))\ngpr.fit(X_tr, y_tr)\nmean, std = gpr[-1].predict(gpr[:-1].transform(X_te), return_std=True)\nprint(\"prédiction ± incertitude:\", mean[0], \"±\", std[0])"
+  },
+  {
+    "cat": "Régression",
+    "color": "#6D5EF6",
+    "title": "Fourchette de délai de livraison",
+    "context": "Plutôt qu'un délai unique, on veut annoncer une fourchette (P10–P90) au client. La variabilité dépend fortement des conditions.",
+    "data": {
+      "cols": [
+        "distance_km",
+        "poids_kg",
+        "jour",
+        "delai_h"
+      ],
+      "rows": [
+        [
+          "12",
+          "2.1",
+          "lun",
+          "4"
+        ],
+        [
+          "120",
+          "0.5",
+          "ven",
+          "28"
+        ],
+        [
+          "45",
+          "8.0",
+          "mer",
+          "11"
+        ],
+        [
+          "8",
+          "1.2",
+          "sam",
+          "3"
+        ]
+      ],
+      "extra": [
+        "on veut un intervalle, pas une valeur unique",
+        "variance dépend des features (hétéroscédastique)"
+      ]
+    },
+    "answer": "quantile",
+    "accept": [
+      "gpr"
+    ],
+    "why": "L'objectif est un INTERVALLE de prédiction, pas une valeur centrale : la régression quantile (un modèle pour la borne basse, un pour la haute) répond directement au besoin.",
+    "steps": [
+      "Séparer train / test",
+      "Entraîner un modèle par quantile (bas et haut)",
+      "Vérifier la couverture empirique de l'intervalle",
+      "Éviter le croisement des quantiles",
+      "Présenter la fourchette au métier"
+    ],
+    "code": "import pandas as pd\nimport lightgbm as lgb\nfrom sklearn.model_selection import train_test_split\n\ndf = pd.read_csv(\"donnees.csv\")            # distance_km, poids_kg, jour, delai_h\ndf = pd.get_dummies(df, columns=[\"jour\"])\nX = df.drop(columns=[\"delai_h\"]); y = df[\"delai_h\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, random_state=42)\n\n# un modèle par borne de l'intervalle (P10 et P90)\nlow  = lgb.LGBMRegressor(objective=\"quantile\", alpha=0.10).fit(X_tr, y_tr)\nhigh = lgb.LGBMRegressor(objective=\"quantile\", alpha=0.90).fit(X_tr, y_tr)\n\nlo, hi = low.predict(X_te), high.predict(X_te)\ncouverture = ((y_te >= lo) & (y_te <= hi)).mean()\nprint(\"couverture de l'intervalle:\", round(couverture, 2))"
+  },
+  {
+    "cat": "Clustering",
+    "color": "#12B39A",
+    "title": "Groupes de densités variables",
+    "context": "Regrouper des points 2D où certains amas sont très denses et d'autres diffus. Nombre de groupes inconnu, du bruit est présent.",
+    "data": {
+      "cols": [
+        "x",
+        "y"
+      ],
+      "rows": [
+        [
+          "0.10",
+          "0.12"
+        ],
+        [
+          "0.11",
+          "0.10"
+        ],
+        [
+          "5.02",
+          "4.98"
+        ],
+        [
+          "9.90",
+          "0.20"
+        ]
+      ],
+      "extra": [
+        "densités très variables entre groupes",
+        "nombre inconnu, présence de bruit"
+      ]
+    },
+    "answer": "hdbscan",
+    "accept": [
+      "dbscan"
+    ],
+    "why": "Densités variables et nombre inconnu : HDBSCAN gère les densités hétérogènes et évite le réglage délicat d'eps de DBSCAN, tout en isolant le bruit.",
+    "steps": [
+      "Standardiser les variables",
+      "Régler min_cluster_size",
+      "Ajuster HDBSCAN",
+      "Récupérer le bruit (label -1)",
+      "Comparer à DBSCAN"
+    ],
+    "code": "import pandas as pd\nimport hdbscan\nfrom sklearn.preprocessing import StandardScaler\n\ndf = pd.read_csv(\"donnees.csv\")            # x, y\nXs = StandardScaler().fit_transform(df)\n\nlabels = hdbscan.HDBSCAN(min_cluster_size=25).fit_predict(Xs)   # -1 = bruit\ndf[\"cluster\"] = labels\nprint(\"clusters:\", len(set(labels)) - (1 if -1 in labels else 0))\nprint(\"bruit:\", (labels == -1).sum())"
+  },
+  {
+    "cat": "Clustering",
+    "color": "#12B39A",
+    "title": "Deux croissants imbriqués",
+    "context": "Séparer deux groupes en forme de croissants entrelacés (non convexes), reliés par la proximité.",
+    "data": {
+      "cols": [
+        "x",
+        "y"
+      ],
+      "rows": [
+        [
+          "0.98",
+          "0.20"
+        ],
+        [
+          "0.80",
+          "0.55"
+        ],
+        [
+          "1.20",
+          "-0.30"
+        ],
+        [
+          "0.30",
+          "0.75"
+        ]
+      ],
+      "extra": [
+        "clusters non convexes (croissants imbriqués)",
+        "k-means échouerait totalement"
+      ]
+    },
+    "answer": "spectral",
+    "accept": [
+      "dbscan"
+    ],
+    "why": "Formes non convexes reliées par un graphe de similarité : le clustering spectral les sépare là où k-means (qui suppose des amas sphériques) échoue.",
+    "steps": [
+      "Standardiser les variables",
+      "Construire le graphe de similarité (affinity)",
+      "Fixer le nombre de clusters",
+      "Ajuster le clustering spectral",
+      "Interpréter les groupes"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.cluster import SpectralClustering\n\ndf = pd.read_csv(\"donnees.csv\")            # x, y\nXs = StandardScaler().fit_transform(df)\n\n# graphe des plus proches voisins -> sépare des formes non convexes\nlabels = SpectralClustering(n_clusters=2, affinity=\"nearest_neighbors\",\n                            random_state=42).fit_predict(Xs)\ndf[\"cluster\"] = labels\nprint(df.groupby(\"cluster\").size())"
+  },
+  {
+    "cat": "Réduction de dim.",
+    "color": "#20A5E0",
+    "title": "Déplier un rouleau de données",
+    "context": "Les données vivent sur une surface courbe (type « rouleau suisse ») en 3D. On veut 2 composantes qui préservent la structure.",
+    "data": {
+      "cols": [
+        "x1",
+        "x2",
+        "x3"
+      ],
+      "rows": [
+        [
+          "0.5",
+          "2.1",
+          "-1.0"
+        ],
+        [
+          "1.2",
+          "2.0",
+          "0.3"
+        ],
+        [
+          "-0.8",
+          "2.2",
+          "1.1"
+        ],
+        [
+          "0.1",
+          "2.1",
+          "-0.4"
+        ]
+      ],
+      "extra": [
+        "structure non linéaire (variété courbe)",
+        "la PCA linéaire l'aplatit mal"
+      ]
+    },
+    "answer": "kernelpca",
+    "accept": [
+      "umap"
+    ],
+    "why": "Structure NON linéaire : la PCA classique l'aplatit. Kernel PCA (noyau RBF) déplie la surface courbe en composantes exploitables. UMAP est une alternative pour la seule visualisation.",
+    "steps": [
+      "Standardiser les variables",
+      "Choisir le noyau (RBF) et gamma",
+      "Ajuster Kernel PCA sur le train",
+      "Transformer train et test",
+      "Utiliser les composantes comme features"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.decomposition import KernelPCA\n\ndf = pd.read_csv(\"donnees.csv\")            # x1, x2, x3\nXs = StandardScaler().fit_transform(df)\n\n# Kernel PCA (RBF) : déplie la variété courbe en 2 composantes\nkpca = KernelPCA(n_components=2, kernel=\"rbf\", gamma=0.1)\nXr = kpca.fit_transform(Xs)\nprint(\"forme réduite:\", Xr.shape)"
+  },
+  {
+    "cat": "Anomalies",
+    "color": "#F0596B",
+    "title": "Signaux anormaux sur 200 capteurs",
+    "context": "Détecter des états anormaux à partir de 200 capteurs, sur un très gros volume, sans étiquettes d'incident.",
+    "data": {
+      "cols": [
+        "s001",
+        "s002",
+        "…",
+        "s200"
+      ],
+      "rows": [
+        [
+          "0.11",
+          "0.98",
+          "…",
+          "0.22"
+        ],
+        [
+          "0.10",
+          "0.97",
+          "…",
+          "0.20"
+        ],
+        [
+          "0.95",
+          "0.05",
+          "…",
+          "0.90"
+        ],
+        [
+          "0.12",
+          "0.99",
+          "…",
+          "0.19"
+        ]
+      ],
+      "extra": [
+        "200 dimensions, gros volume",
+        "sans étiquettes"
+      ]
+    },
+    "answer": "autoencoder",
+    "accept": [
+      "isoforest"
+    ],
+    "why": "Beaucoup de dimensions, gros volume, structure complexe : un autoencodeur apprend à reconstruire le « normal » ; l'erreur de reconstruction sert de score d'anomalie. L'Isolation Forest reste une bonne alternative plus simple.",
+    "steps": [
+      "Standardiser les données",
+      "Définir la taille du goulot (compression)",
+      "Entraîner à reconstruire l'entrée (perte MSE)",
+      "Utiliser l'erreur de reconstruction comme score d'anomalie",
+      "Fixer un seuil et inspecter les cas"
+    ],
+    "code": "import pandas as pd, numpy as np, torch, torch.nn as nn\nfrom sklearn.preprocessing import StandardScaler\n\ndf = pd.read_csv(\"donnees.csv\")            # s001 ... s200\nXs = StandardScaler().fit_transform(df.values)\nX = torch.tensor(Xs, dtype=torch.float32)\nn = X.shape[1]\n\n# autoencodeur : goulot compressé, entraîné à reconstruire l'entrée\nae = nn.Sequential(nn.Linear(n, 32), nn.ReLU(), nn.Linear(32, 8),\n                   nn.ReLU(), nn.Linear(8, 32), nn.ReLU(), nn.Linear(32, n))\nopt = torch.optim.Adam(ae.parameters(), lr=1e-3); loss_fn = nn.MSELoss()\nfor _ in range(200):\n    opt.zero_grad(); loss = loss_fn(ae(X), X); loss.backward(); opt.step()\n\n# erreur de reconstruction = score d'anomalie\nerr = ((ae(X) - X) ** 2).mean(1).detach().numpy()\nseuil = np.quantile(err, 0.98)\nprint(\"anomalies:\", int((err > seuil).sum()))"
+  },
+  {
+    "cat": "Reco & associations",
+    "color": "#5A6BB0",
+    "title": "Recommandation de films",
+    "context": "Prédire les notes manquantes dans une matrice utilisateurs × films pour recommander à chacun.",
+    "data": {
+      "cols": [
+        "user",
+        "film",
+        "note"
+      ],
+      "rows": [
+        [
+          "u1",
+          "Inception",
+          "5"
+        ],
+        [
+          "u1",
+          "Titanic",
+          "3"
+        ],
+        [
+          "u2",
+          "Titanic",
+          "4"
+        ],
+        [
+          "u3",
+          "Inception",
+          "4"
+        ]
+      ],
+      "extra": [
+        "matrice utilisateur × item très creuse",
+        "beaucoup de notes manquantes"
+      ]
+    },
+    "answer": "matrixfact",
+    "accept": [],
+    "why": "Filtrage collaboratif sur des notes explicites : la factorisation matricielle (SVD) apprend des profils latents d'utilisateurs et de films pour prédire les notes manquantes, puis recommander.",
+    "steps": [
+      "Mettre les données au format (utilisateur, item, note)",
+      "Séparer en train / test par interactions",
+      "Ajuster la factorisation (SVD) et régler le nombre de facteurs",
+      "Évaluer (RMSE)",
+      "Générer les recommandations top-N"
+    ],
+    "code": "import pandas as pd\nfrom surprise import SVD, Dataset, Reader\nfrom surprise.model_selection import cross_validate\n\ndf = pd.read_csv(\"donnees.csv\")            # user, film, note\ndata = Dataset.load_from_df(df[[\"user\", \"film\", \"note\"]], Reader(rating_scale=(1, 5)))\n\nalgo = SVD(n_factors=50)                    # profils latents users/films\ncross_validate(algo, data, measures=[\"RMSE\"], cv=5, verbose=True)\n\nalgo.fit(data.build_full_trainset())\nprint(\"note prédite:\", algo.predict(\"u1\", \"Inception\").est)"
+  },
+  {
+    "cat": "Reco & associations",
+    "color": "#5A6BB0",
+    "title": "Panier de supermarché",
+    "context": "À partir de tickets de caisse, découvrir des règles « si le panier contient A, alors il contient B ».",
+    "data": {
+      "cols": [
+        "ticket",
+        "articles"
+      ],
+      "rows": [
+        [
+          "T1",
+          "pain, lait, œufs"
+        ],
+        [
+          "T2",
+          "pain, beurre"
+        ],
+        [
+          "T3",
+          "lait, œufs, beurre"
+        ],
+        [
+          "T4",
+          "pain, lait, beurre"
+        ]
+      ],
+      "extra": [
+        "transactions (paniers d'articles)",
+        "objectif : règles d'association"
+      ]
+    },
+    "answer": "apriori",
+    "accept": [],
+    "why": "Recherche de motifs fréquents dans des transactions : l'algorithme Apriori extrait les itemsets fréquents puis des règles « si A alors B », qu'on juge via support, confiance et lift.",
+    "steps": [
+      "Mettre les transactions au format one-hot (un item par colonne)",
+      "Fixer le support minimal",
+      "Extraire les itemsets fréquents puis les règles",
+      "Trier par lift / confiance",
+      "Interpréter les règles"
+    ],
+    "code": "import pandas as pd\nfrom mlxtend.preprocessing import TransactionEncoder\nfrom mlxtend.frequent_patterns import apriori, association_rules\n\npaniers = [t.split(\", \") for t in pd.read_csv(\"donnees.csv\")[\"articles\"]]\nonehot = pd.DataFrame(TransactionEncoder().fit(paniers).transform(paniers),\n                      columns=TransactionEncoder().fit(paniers).columns_)\n\nfreq = apriori(onehot, min_support=0.3, use_colnames=True)\nrules = association_rules(freq, metric=\"lift\", min_threshold=1.0)\nprint(rules[[\"antecedents\", \"consequents\", \"support\", \"confidence\", \"lift\"]])"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Accord entre deux juges",
+    "context": "Deux juges classent 12 candidats. On veut mesurer leur accord, avec quelques ex-æquo.",
+    "data": {
+      "cols": [
+        "candidat",
+        "rang_juge_A",
+        "rang_juge_B"
+      ],
+      "rows": [
+        [
+          "#1",
+          "1",
+          "2"
+        ],
+        [
+          "#2",
+          "2",
+          "1"
+        ],
+        [
+          "#3",
+          "3",
+          "3"
+        ],
+        [
+          "#4",
+          "4",
+          "6"
+        ]
+      ],
+      "extra": [
+        "petit échantillon, données de rang",
+        "présence d'ex-æquo"
+      ]
+    },
+    "answer": "kendall",
+    "accept": [
+      "spearman"
+    ],
+    "why": "Petit échantillon de rangs avec ex-æquo : la corrélation de Kendall (tau) est plus robuste et interprétable en concordance de paires que Spearman dans ce cas.",
+    "steps": [
+      "Vérifier qu'il s'agit de données de rang",
+      "Choisir Kendall (petit n, ex-æquo)",
+      "Calculer la corrélation de Kendall (tau et p)",
+      "Interpréter tau (−1 à 1)",
+      "Comparer éventuellement à Spearman"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # candidat, rang_juge_A, rang_juge_B\ntau, p = stats.kendalltau(df[\"rang_juge_A\"], df[\"rang_juge_B\"])\nprint(f\"tau = {tau:.3f} | p = {p:.4f}\")    # robuste aux ex-æquo, petit n"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Effet d'une campagne (mêmes clients)",
+    "context": "Les mêmes clients ont acheté (oui/non) AVANT et APRÈS une campagne. Le taux d'achat a-t-il changé ?",
+    "data": {
+      "cols": [
+        "client",
+        "avant",
+        "apres"
+      ],
+      "rows": [
+        [
+          "C1",
+          "non",
+          "oui"
+        ],
+        [
+          "C2",
+          "oui",
+          "oui"
+        ],
+        [
+          "C3",
+          "non",
+          "non"
+        ],
+        [
+          "C4",
+          "non",
+          "oui"
+        ]
+      ],
+      "extra": [
+        "mêmes sujets, réponse binaire avant/après",
+        "données appariées"
+      ]
+    },
+    "answer": "mcnemar",
+    "accept": [],
+    "why": "Deux proportions APPARIÉES (mêmes sujets, réponse binaire avant/après) : le test de McNemar est adapté ; il ne s'appuie que sur les paires discordantes (changements).",
+    "steps": [
+      "Construire la table 2×2 des paires (avant × après)",
+      "Poser H0 (pas de changement) et fixer α",
+      "Appliquer le test de McNemar (paires discordantes)",
+      "Comparer la p-value à α",
+      "Conclure sur l'évolution du taux"
+    ],
+    "code": "import pandas as pd\nfrom statsmodels.stats.contingency_tables import mcnemar\n\ndf = pd.read_csv(\"donnees.csv\")            # client, avant, apres (oui/non)\ntable = pd.crosstab(df[\"avant\"], df[\"apres\"])\nres = mcnemar(table, exact=True)           # paires appariées avant/après\nprint(f\"McNemar p = {res.pvalue:.4f}\")"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Rendement : engrais × irrigation",
+    "context": "Tester l'effet de deux facteurs (engrais, irrigation) et de leur interaction sur le rendement.",
+    "data": {
+      "cols": [
+        "engrais",
+        "irrigation",
+        "rendement"
+      ],
+      "rows": [
+        [
+          "A",
+          "faible",
+          "52"
+        ],
+        [
+          "A",
+          "forte",
+          "61"
+        ],
+        [
+          "B",
+          "faible",
+          "49"
+        ],
+        [
+          "B",
+          "forte",
+          "72"
+        ]
+      ],
+      "extra": [
+        "deux facteurs + interaction possible",
+        "variable continue"
+      ]
+    },
+    "answer": "anova2",
+    "accept": [],
+    "why": "Deux facteurs et une possible INTERACTION (l'effet de l'engrais dépend-il de l'irrigation ?) : l'ANOVA à deux facteurs teste les effets principaux et leur interaction.",
+    "steps": [
+      "Vérifier normalité des résidus et homogénéité des variances",
+      "Poser les hypothèses (effets + interaction) et fixer α",
+      "Ajuster le modèle à deux facteurs",
+      "Lire la table ANOVA (dont l'interaction)",
+      "Interpréter l'interaction en priorité si significative"
+    ],
+    "code": "import pandas as pd\nimport statsmodels.formula.api as smf\nimport statsmodels.api as sm\n\ndf = pd.read_csv(\"donnees.csv\")            # engrais, irrigation, rendement\nmodel = smf.ols(\"rendement ~ C(engrais) * C(irrigation)\", data=df).fit()\nprint(sm.stats.anova_lm(model, typ=2))     # effets principaux + interaction"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Trois régimes, mêmes sujets",
+    "context": "Les mêmes sujets ont été mesurés sous trois régimes alimentaires. Les scores sont approximativement normaux.",
+    "data": {
+      "cols": [
+        "sujet",
+        "regime_A",
+        "regime_B",
+        "regime_C"
+      ],
+      "rows": [
+        [
+          "S1",
+          "62",
+          "68",
+          "60"
+        ],
+        [
+          "S2",
+          "70",
+          "74",
+          "69"
+        ],
+        [
+          "S3",
+          "55",
+          "61",
+          "57"
+        ],
+        [
+          "S4",
+          "66",
+          "72",
+          "64"
+        ]
+      ],
+      "extra": [
+        "mesures répétées sur les mêmes sujets",
+        "différences ~normales"
+      ]
+    },
+    "answer": "rm_anova",
+    "accept": [
+      "friedman"
+    ],
+    "why": "Trois conditions sur les MÊMES sujets, données ~normales : l'ANOVA à mesures répétées est la version paramétrique (plus puissante que Friedman), sous réserve de sphéricité.",
+    "steps": [
+      "Vérifier l'appariement (mêmes sujets, conditions alignées)",
+      "Vérifier la normalité et la sphéricité",
+      "Ajuster l'ANOVA à mesures répétées",
+      "Faire un post-hoc apparié si significatif",
+      "Conclure sur les conditions qui diffèrent"
+    ],
+    "code": "import pandas as pd\nfrom statsmodels.stats.anova import AnovaRM\n\ndf = pd.read_csv(\"donnees.csv\")            # sujet, regime_A, regime_B, regime_C\n# passage en format long (une ligne = un sujet x une condition)\nlong = df.melt(id_vars=\"sujet\", var_name=\"regime\", value_name=\"score\")\n\nres = AnovaRM(long, depvar=\"score\", subject=\"sujet\", within=[\"regime\"]).fit()\nprint(res)                                 # vérifier la sphéricité"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Taux de défaut sur petit lot",
+    "context": "Sur 40 pièces contrôlées, 6 sont défectueuses. Le taux diffère-t-il du 5 % annoncé par le fournisseur ?",
+    "data": {
+      "cols": [
+        "piece",
+        "defaut"
+      ],
+      "rows": [
+        [
+          "#01",
+          "0"
+        ],
+        [
+          "#02",
+          "0"
+        ],
+        [
+          "#03",
+          "1"
+        ],
+        [
+          "#04",
+          "0"
+        ]
+      ],
+      "extra": [
+        "une seule proportion vs une valeur attendue (5 %)",
+        "petit effectif (n=40) → exact"
+      ]
+    },
+    "answer": "binomial",
+    "accept": [
+      "prop_ztest"
+    ],
+    "why": "Une seule proportion sur un PETIT effectif comparée à une valeur attendue : le test binomial exact est le bon choix (le z de proportions est peu fiable à faible n).",
+    "steps": [
+      "Compter les succès k sur n essais",
+      "Fixer la proportion attendue (5 %) et α",
+      "Appliquer le test binomial exact",
+      "Rapporter l'intervalle de confiance de la proportion",
+      "Conclure"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # piece, defaut (1/0)\nk, n = int(df[\"defaut\"].sum()), len(df)\nres = stats.binomtest(k, n, p=0.05)        # test exact vs 5 % annoncé\nprint(f\"{k}/{n} défauts | p = {res.pvalue:.4f}\")\nprint(\"IC proportion:\", res.proportion_ci())"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Quelles machines diffèrent ?",
+    "context": "Une ANOVA sur 4 machines a montré une différence globale significative. On veut savoir QUELLES machines diffèrent entre elles.",
+    "data": {
+      "cols": [
+        "machine",
+        "mesure"
+      ],
+      "rows": [
+        [
+          "M1",
+          "10.2"
+        ],
+        [
+          "M2",
+          "12.8"
+        ],
+        [
+          "M3",
+          "10.5"
+        ],
+        [
+          "M4",
+          "13.1"
+        ]
+      ],
+      "extra": [
+        "ANOVA déjà significative",
+        "4 groupes : on cherche les paires qui diffèrent"
+      ]
+    },
+    "answer": "tukey",
+    "accept": [
+      "anova"
+    ],
+    "why": "Après une ANOVA significative, il faut localiser les différences : le test post-hoc de Tukey (HSD) compare toutes les paires en contrôlant l'inflation des faux positifs.",
+    "steps": [
+      "Confirmer que l'ANOVA est significative",
+      "Appliquer le post-hoc de Tukey (HSD)",
+      "Lire les paires significativement différentes",
+      "Interpréter les écarts et leurs intervalles",
+      "Conclure"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\nfrom statsmodels.stats.multicomp import pairwise_tukeyhsd\n\ndf = pd.read_csv(\"donnees.csv\")            # machine, mesure\n# (l'ANOVA globale est déjà significative)\ngroupes = [g[\"mesure\"].values for _, g in df.groupby(\"machine\")]\nprint(\"ANOVA p =\", stats.f_oneway(*groupes).pvalue)\n\n# post-hoc : quelles PAIRES de machines diffèrent\nprint(pairwise_tukeyhsd(df[\"mesure\"], df[\"machine\"]))"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Ce dé est-il équilibré ?",
+    "context": "On lance un dé 600 fois. La répartition observée des faces colle-t-elle à une distribution uniforme (100 par face) ?",
+    "data": {
+      "cols": [
+        "face",
+        "effectif"
+      ],
+      "rows": [
+        [
+          "1",
+          "92"
+        ],
+        [
+          "2",
+          "110"
+        ],
+        [
+          "3",
+          "88"
+        ],
+        [
+          "4",
+          "121"
+        ]
+      ],
+      "extra": [
+        "répartition observée vs attendue (uniforme)",
+        "une seule variable catégorielle"
+      ]
+    },
+    "answer": "gof_chi2",
+    "accept": [],
+    "why": "On teste l'adéquation d'une répartition observée à une répartition théorique attendue : c'est le Khi-deux d'adéquation (goodness-of-fit), à ne pas confondre avec le test d'indépendance.",
+    "steps": [
+      "Compter les effectifs observés par catégorie",
+      "Définir les effectifs attendus (théorie uniforme)",
+      "Vérifier que chaque attendu est ≥ 5",
+      "Appliquer le Khi-deux d'adéquation",
+      "Conclure sur l'équilibre du dé"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # face, effectif\nobserved = df[\"effectif\"].values\nexpected = [observed.sum() / len(observed)] * len(observed)   # uniforme\n# vérifier que chaque attendu >= 5\nchi2, p = stats.chisquare(f_obs=observed, f_exp=expected)\nprint(f\"chi2 = {chi2:.2f} | p = {p:.4f}\")"
+  },
+  {
+    "cat": "Régression",
+    "color": "#6D5EF6",
+    "title": "Loyer expliqué simplement",
+    "context": "Une agence veut un modèle TRÈS interprétable pour estimer un loyer et pouvoir expliquer l'effet de chaque variable. La relation semble à peu près linéaire.",
+    "data": {
+      "cols": [
+        "surface",
+        "pieces",
+        "etage",
+        "loyer_€"
+      ],
+      "rows": [
+        [
+          "30",
+          "1",
+          "2",
+          "640"
+        ],
+        [
+          "55",
+          "2",
+          "4",
+          "910"
+        ],
+        [
+          "78",
+          "3",
+          "1",
+          "1180"
+        ],
+        [
+          "42",
+          "2",
+          "5",
+          "760"
+        ]
+      ],
+      "extra": [
+        "relation ~linéaire",
+        "besoin de lire l'effet de chaque variable"
+      ]
+    },
+    "answer": "linreg",
+    "accept": [
+      "linreg_reg"
+    ],
+    "why": "Relation ~linéaire et besoin d'interpréter finement : la régression linéaire (OLS) donne des coefficients et des p-values directement lisibles. On vérifie ensuite les résidus (normalité, homoscédasticité).",
+    "steps": [
+      "Explorer les relations avec le loyer",
+      "Séparer train / test",
+      "Encoder les variables catégorielles",
+      "Ajuster une régression linéaire (OLS)",
+      "Lire les coefficients et vérifier les résidus"
+    ],
+    "code": "import pandas as pd\nimport statsmodels.api as sm\nfrom sklearn.model_selection import train_test_split\n\ndf = pd.read_csv(\"donnees.csv\")            # surface, pieces, etage, loyer_€\nX = df.drop(columns=[\"loyer_€\"]); y = df[\"loyer_€\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2, random_state=42)\n\n# OLS via statsmodels : coefficients + p-values directement lisibles\nmodel = sm.OLS(y_tr, sm.add_constant(X_tr)).fit()\nprint(model.summary())                     # effet de chaque variable\n# vérifier les résidus (normalité / homoscédasticité)\nresid = y_te - model.predict(sm.add_constant(X_te))\nprint(\"résidu moyen:\", resid.mean())"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Règles d'acceptation de crédit",
+    "context": "Un comité veut des règles SIMPLES et lisibles (« si… alors… ») pour accepter ou refuser un dossier, afin de pouvoir les justifier.",
+    "data": {
+      "cols": [
+        "revenu",
+        "dette",
+        "anciennete",
+        "decision"
+      ],
+      "rows": [
+        [
+          "3200",
+          "8000",
+          "5",
+          "accepté"
+        ],
+        [
+          "1800",
+          "22000",
+          "1",
+          "refusé"
+        ],
+        [
+          "4100",
+          "5000",
+          "9",
+          "accepté"
+        ],
+        [
+          "2100",
+          "19000",
+          "2",
+          "refusé"
+        ]
+      ],
+      "extra": [
+        "explicabilité TOTALE exigée (règles lisibles)",
+        "peu de profondeur nécessaire"
+      ]
+    },
+    "answer": "dtree",
+    "accept": [
+      "logreg"
+    ],
+    "why": "Le besoin est une explicabilité totale sous forme de règles : un arbre de décision de profondeur limitée se lit directement comme une suite de conditions. On bride sa profondeur pour éviter le sur-apprentissage.",
+    "steps": [
+      "Explorer les variables et la cible",
+      "Séparer train / test",
+      "Encoder les variables catégorielles",
+      "Entraîner un arbre de profondeur limitée",
+      "Visualiser l'arbre (règles) et évaluer"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.tree import DecisionTreeClassifier, export_text\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import classification_report\n\ndf = pd.read_csv(\"donnees.csv\")            # revenu, dette, anciennete, decision\nX = df.drop(columns=[\"decision\"]); y = df[\"decision\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25,\n                                          stratify=y, random_state=42)\n\n# profondeur limitée -> règles lisibles\ntree = DecisionTreeClassifier(max_depth=3, min_samples_leaf=10).fit(X_tr, y_tr)\nprint(export_text(tree, feature_names=list(X.columns)))   # les règles\nprint(classification_report(y_te, tree.predict(X_te)))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Reconnaissance de gestes",
+    "context": "Classer quelques gestes de la main à partir de 3 capteurs, sur un petit jeu, avec des frontières irrégulières entre classes.",
+    "data": {
+      "cols": [
+        "capteur1",
+        "capteur2",
+        "capteur3",
+        "geste"
+      ],
+      "rows": [
+        [
+          "0.82",
+          "0.10",
+          "0.44",
+          "poing"
+        ],
+        [
+          "0.15",
+          "0.90",
+          "0.20",
+          "main"
+        ],
+        [
+          "0.80",
+          "0.12",
+          "0.40",
+          "poing"
+        ],
+        [
+          "0.20",
+          "0.88",
+          "0.25",
+          "main"
+        ]
+      ],
+      "extra": [
+        "petit jeu, frontières irrégulières",
+        "3 capteurs à échelles proches mais distinctes"
+      ]
+    },
+    "answer": "knn",
+    "accept": [
+      "svm"
+    ],
+    "why": "Petit jeu aux frontières irrégulières : le k-NN est intuitif et efficace. Le scaling est obligatoire (tout repose sur les distances), et on choisit k par validation croisée.",
+    "steps": [
+      "Séparer train / test",
+      "Standardiser les variables (distances)",
+      "Choisir k par validation croisée",
+      "Entraîner le k-NN",
+      "Évaluer sur le test"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.neighbors import KNeighborsClassifier\nfrom sklearn.model_selection import GridSearchCV, train_test_split\nfrom sklearn.metrics import classification_report\n\ndf = pd.read_csv(\"donnees.csv\")            # capteur1..3, geste\nX = df.drop(columns=[\"geste\"]); y = df[\"geste\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25,\n                                          stratify=y, random_state=42)\n\n# scaling obligatoire (distances) + choix de k en CV\npipe = make_pipeline(StandardScaler(), KNeighborsClassifier())\ngrid = GridSearchCV(pipe, {\"kneighborsclassifier__n_neighbors\": [3, 5, 7, 9]}, cv=5)\ngrid.fit(X_tr, y_tr)\nprint(\"meilleur k:\", grid.best_params_)\nprint(classification_report(y_te, grid.predict(X_te)))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Détection d'intention (chatbot)",
+    "context": "Classer l'intention d'un message utilisateur avec des nuances sémantiques fortes (« annuler » vs « modifier »), sur un gros volume.",
+    "data": {
+      "cols": [
+        "message",
+        "intention"
+      ],
+      "rows": [
+        [
+          "« je veux annuler ma commande »",
+          "annulation"
+        ],
+        [
+          "« changer mon adresse »",
+          "modification"
+        ],
+        [
+          "« où est mon colis ? »",
+          "suivi"
+        ],
+        [
+          "« résilier l'abonnement »",
+          "annulation"
+        ]
+      ],
+      "extra": [
+        "nuances sémantiques importantes",
+        "gros volume de messages"
+      ]
+    },
+    "answer": "transformer",
+    "accept": [
+      "tfidf_logreg"
+    ],
+    "why": "La finesse sémantique compte et le volume est là : le fine-tuning d'un transformer pré-entraîné donne l'état de l'art. On établit tout de même d'abord une baseline TF-IDF pour mesurer le gain réel.",
+    "steps": [
+      "Établir une baseline TF-IDF",
+      "Tokeniser le texte avec le tokenizer du modèle",
+      "Fine-tuner un transformer pré-entraîné",
+      "Suivre la validation (early stopping, GPU)",
+      "Évaluer (F1 macro) et comparer à la baseline"
+    ],
+    "code": "from transformers import (AutoTokenizer, AutoModelForSequenceClassification,\n                          Trainer, TrainingArguments)\nimport numpy as np\n\n# baseline TF-IDF d'abord (référence à battre), puis fine-tuning :\nmodel_name = \"camembert-base\"\ntok = AutoTokenizer.from_pretrained(model_name)\nmodel = AutoModelForSequenceClassification.from_pretrained(model_name, num_labels=4)\n\ndef encode(batch):\n    return tok(batch[\"message\"], truncation=True, padding=True)\n\n# dataset -> tokenisation -> Trainer (GPU, early stopping via callback)\nargs = TrainingArguments(\"out\", per_device_train_batch_size=16,\n                         num_train_epochs=3, evaluation_strategy=\"epoch\")\n# Trainer(model, args, train_dataset=..., eval_dataset=...).train()"
+  },
+  {
+    "cat": "Clustering",
+    "color": "#12B39A",
+    "title": "Segmentation sur des millions de sessions",
+    "context": "Segmenter un très gros volume de sessions web (plusieurs millions) par comportement.",
+    "data": {
+      "cols": [
+        "duree_s",
+        "pages",
+        "achats"
+      ],
+      "rows": [
+        [
+          "45",
+          "3",
+          "0"
+        ],
+        [
+          "620",
+          "18",
+          "2"
+        ],
+        [
+          "30",
+          "2",
+          "0"
+        ],
+        [
+          "510",
+          "15",
+          "1"
+        ]
+      ],
+      "extra": [
+        "plusieurs millions de lignes",
+        "k-means classique trop lent"
+      ]
+    },
+    "answer": "minibatch_kmeans",
+    "accept": [
+      "kmeans"
+    ],
+    "why": "Le volume est énorme : MiniBatch k-means garde la logique de k-means en traitant les données par petits lots, bien plus vite. On choisit k sur un échantillon (coude + silhouette).",
+    "steps": [
+      "Standardiser les variables",
+      "Choisir k sur un échantillon (coude + silhouette)",
+      "Ajuster MiniBatch k-means par lots",
+      "Interpréter les segments",
+      "Vérifier la stabilité sur plusieurs exécutions"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.cluster import MiniBatchKMeans\nfrom sklearn.metrics import silhouette_score\n\ndf = pd.read_csv(\"donnees.csv\")            # duree_s, pages, achats\nXs = StandardScaler().fit_transform(df)\n\n# choisir k sur un échantillon (rapide)\nech = Xs[:50000]\nfor k in range(2, 7):\n    lbl = MiniBatchKMeans(n_clusters=k, n_init=10, random_state=42).fit_predict(ech)\n    print(k, round(silhouette_score(ech, lbl), 3))\n\nkm = MiniBatchKMeans(n_clusters=4, batch_size=4096, n_init=10, random_state=42)\ndf[\"segment\"] = km.fit_predict(Xs)         # rapide sur des millions de lignes\nprint(df.groupby(\"segment\").mean())"
+  },
+  {
+    "cat": "Clustering",
+    "color": "#12B39A",
+    "title": "Typologie de produits (dendrogramme)",
+    "context": "Explorer une hiérarchie de produits à plusieurs niveaux de granularité, et visualiser la structure.",
+    "data": {
+      "cols": [
+        "prix",
+        "poids_g",
+        "calories"
+      ],
+      "rows": [
+        [
+          "2.5",
+          "250",
+          "180"
+        ],
+        [
+          "8.0",
+          "120",
+          "410"
+        ],
+        [
+          "2.1",
+          "300",
+          "150"
+        ],
+        [
+          "7.4",
+          "110",
+          "390"
+        ]
+      ],
+      "extra": [
+        "on veut explorer plusieurs granularités",
+        "visualisation par dendrogramme souhaitée"
+      ]
+    },
+    "answer": "agglo",
+    "accept": [
+      "kmeans"
+    ],
+    "why": "Le besoin d'une hiérarchie et d'un dendrogramme oriente vers le clustering hiérarchique (CAH). On standardise, on trace le dendrogramme (liaison de Ward) et on choisit où couper.",
+    "steps": [
+      "Standardiser les variables",
+      "Calculer la liaison (Ward)",
+      "Tracer le dendrogramme",
+      "Choisir le nombre de clusters (où couper)",
+      "Interpréter les groupes"
+    ],
+    "code": "import pandas as pd\nfrom scipy.cluster.hierarchy import linkage, dendrogram, fcluster\nfrom sklearn.preprocessing import StandardScaler\nimport matplotlib.pyplot as plt\n\ndf = pd.read_csv(\"donnees.csv\")            # prix, poids_g, calories\nXs = StandardScaler().fit_transform(df)\n\nZ = linkage(Xs, method=\"ward\")             # hiérarchie\ndendrogram(Z); plt.show()                  # choisir où couper\ndf[\"groupe\"] = fcluster(Z, t=4, criterion=\"maxclust\")\nprint(df.groupby(\"groupe\").mean())"
+  },
+  {
+    "cat": "Réduction de dim.",
+    "color": "#20A5E0",
+    "title": "Réduire une matrice TF-IDF (LSA)",
+    "context": "Réduire une énorme matrice creuse TF-IDF de documents avant d'entraîner un classifieur.",
+    "data": {
+      "cols": [
+        "document",
+        "...(TF-IDF creux)"
+      ],
+      "rows": [
+        [
+          "doc_1",
+          "[0, 0, 0.4, 0, ...]"
+        ],
+        [
+          "doc_2",
+          "[0.2, 0, 0, 0, ...]"
+        ],
+        [
+          "doc_3",
+          "[0, 0.5, 0, 0, ...]"
+        ],
+        [
+          "doc_4",
+          "[0, 0, 0, 0.3, ...]"
+        ]
+      ],
+      "extra": [
+        "matrice CREUSE (TF-IDF)",
+        "la PCA classique ne convient pas"
+      ]
+    },
+    "answer": "svd",
+    "accept": [
+      "pca"
+    ],
+    "why": "Sur une matrice creuse comme le TF-IDF, la PCA classique (qui centre les données) n'est pas adaptée : TruncatedSVD (LSA) réduit sans densifier la matrice.",
+    "steps": [
+      "Vectoriser les documents en TF-IDF",
+      "Appliquer TruncatedSVD (sans centrer)",
+      "Choisir le nombre de composantes",
+      "Enchaîner avec un classifieur",
+      "Évaluer"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.decomposition import TruncatedSVD\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.linear_model import LogisticRegression\n\ntextes = pd.read_csv(\"donnees.csv\")[\"document_texte\"]\n\n# TF-IDF (creux) -> TruncatedSVD (LSA, sans centrer) -> classifieur\nlsa = make_pipeline(TfidfVectorizer(min_df=5),\n                    TruncatedSVD(n_components=100, random_state=42))\nX_red = lsa.fit_transform(textes)\nprint(\"variance conservée:\", round(lsa[-1].explained_variance_ratio_.sum(), 3))"
+  },
+  {
+    "cat": "Réduction de dim.",
+    "color": "#20A5E0",
+    "title": "Voir des chiffres manuscrits en 2D",
+    "context": "Projeter en 2D des vecteurs de pixels d'images de chiffres pour VOIR si des groupes locaux se forment.",
+    "data": {
+      "cols": [
+        "p000",
+        "p001",
+        "…",
+        "p063"
+      ],
+      "rows": [
+        [
+          "0",
+          "12",
+          "…",
+          "3"
+        ],
+        [
+          "0",
+          "0",
+          "…",
+          "200"
+        ],
+        [
+          "8",
+          "30",
+          "…",
+          "0"
+        ],
+        [
+          "0",
+          "0",
+          "…",
+          "150"
+        ]
+      ],
+      "extra": [
+        "64 dimensions (pixels)",
+        "objectif : visualisation de groupes locaux"
+      ]
+    },
+    "answer": "tsne",
+    "accept": [
+      "umap"
+    ],
+    "why": "Objectif purement visuel pour révéler des groupes LOCAUX : t-SNE est le classique. On réduit d'abord avec une PCA (~50 comp.) puis on règle la perplexity. À ne jamais utiliser comme feature.",
+    "steps": [
+      "Standardiser les variables",
+      "Réduire d'abord avec une PCA (~50 comp.)",
+      "Appliquer t-SNE en 2D (régler la perplexity)",
+      "Colorer les points par le chiffre connu",
+      "Interpréter uniquement la structure locale"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.decomposition import PCA\nfrom sklearn.manifold import TSNE\nimport matplotlib.pyplot as plt\n\ndf = pd.read_csv(\"donnees.csv\")            # p000..p063 (+ label pour colorer)\nX = df.filter(like=\"p\"); Xs = StandardScaler().fit_transform(X)\n\nXp = PCA(n_components=50, random_state=42).fit_transform(Xs)   # d'abord PCA\nemb = TSNE(n_components=2, perplexity=30, init=\"pca\",\n           random_state=42).fit_transform(Xp)\nplt.scatter(emb[:, 0], emb[:, 1], c=df[\"label\"], s=6, cmap=\"tab10\")\nplt.title(\"t-SNE (visualisation locale)\"); plt.show()"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Douleur avant/après (échelle 0–10)",
+    "context": "Score de douleur (0 à 10) mesuré AVANT et APRÈS un traitement, sur les mêmes patients. Les différences ne sont pas normales.",
+    "data": {
+      "cols": [
+        "patient",
+        "avant",
+        "apres"
+      ],
+      "rows": [
+        [
+          "#1",
+          "8",
+          "5"
+        ],
+        [
+          "#2",
+          "7",
+          "7"
+        ],
+        [
+          "#3",
+          "9",
+          "4"
+        ],
+        [
+          "#4",
+          "6",
+          "6"
+        ]
+      ],
+      "extra": [
+        "mêmes sujets (appariés), échelle ordinale",
+        "différences non normales"
+      ]
+    },
+    "answer": "wilcoxon",
+    "accept": [
+      "ttest_paired"
+    ],
+    "why": "Données appariées, ordinales, différences non normales : le test de Wilcoxon signé (sur les rangs des différences) est adapté, là où le test t apparié supposerait la normalité.",
+    "steps": [
+      "Vérifier l'appariement (mêmes patients)",
+      "Constater la non-normalité des différences",
+      "Appliquer le test de Wilcoxon signé",
+      "Comparer la p-value à α",
+      "Conclure"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # patient, avant, apres\ndiff = df[\"apres\"] - df[\"avant\"]\nprint(\"normalité des différences:\", stats.shapiro(diff).pvalue)   # non normal\n\nw, p = stats.wilcoxon(df[\"avant\"], df[\"apres\"])   # apparié, non paramétrique\nprint(f\"Wilcoxon p = {p:.4f}\")"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Temps de réponse de 3 serveurs",
+    "context": "Comparer le temps de réponse de trois serveurs. Les distributions sont très asymétriques (quelques pics).",
+    "data": {
+      "cols": [
+        "serveur",
+        "temps_ms"
+      ],
+      "rows": [
+        [
+          "A",
+          "45"
+        ],
+        [
+          "B",
+          "60"
+        ],
+        [
+          "C",
+          "52"
+        ],
+        [
+          "A",
+          "430"
+        ]
+      ],
+      "extra": [
+        "3 groupes indépendants",
+        "distributions très asymétriques"
+      ]
+    },
+    "answer": "kruskal",
+    "accept": [
+      "anova"
+    ],
+    "why": "Trois groupes indépendants avec des distributions asymétriques : le test de Kruskal-Wallis (non paramétrique, sur les rangs) est adapté. S'il est significatif, un post-hoc de Dunn localise les différences.",
+    "steps": [
+      "Poser H0/H1 et fixer α",
+      "Constater l'asymétrie (pas de normalité)",
+      "Appliquer le test de Kruskal-Wallis",
+      "Faire un post-hoc de Dunn si significatif",
+      "Conclure sur les serveurs qui diffèrent"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\nimport scikit_posthocs as sp\n\ndf = pd.read_csv(\"donnees.csv\")            # serveur, temps_ms\ngroupes = [g[\"temps_ms\"].values for _, g in df.groupby(\"serveur\")]\n\nh, p = stats.kruskal(*groupes)             # 3+ groupes, non paramétrique\nprint(f\"Kruskal-Wallis p = {p:.4f}\")\nif p < 0.05:                               # post-hoc de Dunn\n    print(sp.posthoc_dunn(df, val_col=\"temps_ms\", group_col=\"serveur\"))"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Effet secondaire rare (2×2)",
+    "context": "Comparer la fréquence d'un effet secondaire RARE entre deux groupes. Les effectifs concernés sont très faibles.",
+    "data": {
+      "cols": [
+        "groupe",
+        "effet",
+        "n"
+      ],
+      "rows": [
+        [
+          "traitement",
+          "oui",
+          "2"
+        ],
+        [
+          "traitement",
+          "non",
+          "48"
+        ],
+        [
+          "placebo",
+          "oui",
+          "0"
+        ],
+        [
+          "placebo",
+          "non",
+          "50"
+        ]
+      ],
+      "extra": [
+        "table 2×2",
+        "effectifs attendus faibles (<5)"
+      ]
+    },
+    "answer": "fisher",
+    "accept": [
+      "chi2"
+    ],
+    "why": "Table 2×2 avec des effectifs très faibles : le test exact de Fisher est le bon choix, le Khi-deux n'étant pas fiable quand les effectifs attendus sont inférieurs à 5.",
+    "steps": [
+      "Construire la table 2×2",
+      "Constater des effectifs attendus faibles (<5)",
+      "Appliquer le test exact de Fisher",
+      "Comparer la p-value à α",
+      "Conclure (association ≠ causalité)"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # groupe, effet, n\ntable = df.pivot(index=\"groupe\", columns=\"effet\", values=\"n\").values\n# effectifs faibles -> test exact de Fisher (2x2)\nodds, p = stats.fisher_exact(table)\nprint(f\"odds ratio = {odds:.2f} | p = {p:.4f}\")"
+  },
+  {
+    "cat": "Séries temporelles",
+    "color": "#F45D9C",
+    "title": "Prévoir un indice économique",
+    "context": "Prévoir un indice mensuel univarié : tendance présente, saisonnalité faible, pas de variable externe.",
+    "data": {
+      "cols": [
+        "date",
+        "indice"
+      ],
+      "rows": [
+        [
+          "2023-01",
+          "101.2"
+        ],
+        [
+          "2023-02",
+          "101.8"
+        ],
+        [
+          "2023-03",
+          "102.5"
+        ],
+        [
+          "2023-04",
+          "103.0"
+        ]
+      ],
+      "extra": [
+        "série univariée régulière",
+        "tendance, peu ou pas de saisonnalité"
+      ]
+    },
+    "answer": "arima",
+    "accept": [
+      "ets"
+    ],
+    "why": "Série univariée régulière : ARIMA est l'approche statistique de référence. On rend la série stationnaire (différenciation, test ADF), on identifie p et q via l'ACF/PACF, puis on valide sur une fenêtre finale.",
+    "steps": [
+      "Indexer la série à fréquence régulière",
+      "Rendre la série stationnaire (test ADF, différenciation)",
+      "Identifier p et q via l'ACF / PACF",
+      "Ajuster le modèle ARIMA",
+      "Valider sur une fenêtre temporelle finale"
+    ],
+    "code": "import pandas as pd\nfrom statsmodels.tsa.stattools import adfuller\nfrom statsmodels.tsa.arima.model import ARIMA\n\ndf = pd.read_csv(\"donnees.csv\")            # date, indice\ns = df.set_index(pd.to_datetime(df[\"date\"]))[\"indice\"].asfreq(\"MS\")\n\nprint(\"ADF p-value:\", adfuller(s)[1])       # stationnarité (sinon différencier)\n# p, d, q identifiés via ACF/PACF (ici d=1)\nmodel = ARIMA(s, order=(1, 1, 1)).fit()\nprint(model.summary())\nprint(model.forecast(6))                    # validation temporelle finale"
+  },
+  {
+    "cat": "Anomalies",
+    "color": "#F0596B",
+    "title": "Apprendre le « normal » d'une machine",
+    "context": "On dispose surtout de mesures d'une machine en fonctionnement NORMAL, et on veut flaguer tout écart (nouveauté).",
+    "data": {
+      "cols": [
+        "vibration",
+        "temp_°C",
+        "courant_A"
+      ],
+      "rows": [
+        [
+          "0.12",
+          "41",
+          "5.1"
+        ],
+        [
+          "0.11",
+          "42",
+          "5.0"
+        ],
+        [
+          "0.13",
+          "40",
+          "5.2"
+        ],
+        [
+          "0.10",
+          "41",
+          "5.1"
+        ]
+      ],
+      "extra": [
+        "surtout des données saines disponibles",
+        "objectif : détecter la nouveauté (novelty)"
+      ]
+    },
+    "answer": "ocsvm",
+    "accept": [
+      "isoforest"
+    ],
+    "why": "On peut apprendre la « forme du normal » à partir de données saines et flaguer ce qui s'en écarte : le One-Class SVM est fait pour ça. Le scaling est indispensable, et on règle nu et gamma.",
+    "steps": [
+      "Standardiser les données",
+      "Entraîner sur des données majoritairement normales",
+      "Régler nu et gamma",
+      "Flaguer les points anormaux (-1)",
+      "Valider sur des cas connus"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import OneClassSVM\n\ndf = pd.read_csv(\"donnees.csv\")            # vibration, temp_°C, courant_A\nXs = StandardScaler().fit_transform(df)     # scaling requis (distances)\n\n# apprend la \"forme du normal\", flague ce qui s'en écarte\noc = OneClassSVM(nu=0.05, kernel=\"rbf\", gamma=\"scale\").fit(Xs)\ndf[\"anomalie\"] = oc.predict(Xs) == -1\nprint(df[df[\"anomalie\"]])"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Réseau de neurones sur gros tabulaire",
+    "context": "Sur un très gros jeu tabulaire complexe, le gradient boosting plafonne : on teste un réseau de neurones (MLP).",
+    "data": {
+      "cols": [
+        "f01",
+        "f02",
+        "…",
+        "f50",
+        "cible"
+      ],
+      "rows": [
+        [
+          "0.2",
+          "1.1",
+          "…",
+          "3.4",
+          "1"
+        ],
+        [
+          "-0.8",
+          "0.1",
+          "…",
+          "2.0",
+          "0"
+        ],
+        [
+          "0.3",
+          "-0.5",
+          "…",
+          "1.2",
+          "1"
+        ],
+        [
+          "1.0",
+          "0.4",
+          "…",
+          "0.9",
+          "0"
+        ]
+      ],
+      "extra": [
+        "gros volume, relations complexes",
+        "le boosting semble plafonner"
+      ]
+    },
+    "answer": "mlp",
+    "accept": [
+      "gbm"
+    ],
+    "why": "Gros volume et relations complexes, quand le boosting plafonne : un MLP peut aider. Le scaling est OBLIGATOIRE (sinon l'entraînement diverge), avec early stopping. Sur petit/moyen jeu, le boosting resterait meilleur.",
+    "steps": [
+      "Séparer train / validation / test",
+      "Imputer et encoder",
+      "Standardiser impérativement les variables",
+      "Entraîner un MLP avec early stopping",
+      "Comparer au gradient boosting"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.neural_network import MLPClassifier\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import roc_auc_score\n\ndf = pd.read_csv(\"donnees.csv\")            # f01..f50, cible\nX = df.drop(columns=[\"cible\"]); y = df[\"cible\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.2,\n                                          stratify=y, random_state=42)\n\n# scaling OBLIGATOIRE + early stopping\nmodel = make_pipeline(StandardScaler(),\n    MLPClassifier(hidden_layer_sizes=(128, 64), alpha=1e-4,\n                  early_stopping=True, max_iter=300))\nmodel.fit(X_tr, y_tr)\nprint(\"AUC =\", roc_auc_score(y_te, model.predict_proba(X_te)[:, 1]))"
+  },
+  {
+    "cat": "Classification",
+    "color": "#3D7BFF",
+    "title": "Baseline instantanée sur mesures",
+    "context": "Établir en une ligne un plancher de performance sur des variables purement numériques, avant d'investir dans un modèle plus lourd.",
+    "data": {
+      "cols": [
+        "x1",
+        "x2",
+        "x3",
+        "classe"
+      ],
+      "rows": [
+        [
+          "2.1",
+          "0.8",
+          "12",
+          "A"
+        ],
+        [
+          "7.9",
+          "0.2",
+          "4",
+          "B"
+        ],
+        [
+          "2.0",
+          "0.9",
+          "11",
+          "A"
+        ],
+        [
+          "8.4",
+          "0.1",
+          "3",
+          "B"
+        ]
+      ],
+      "extra": [
+        "variables numériques",
+        "on veut un plancher de performance immédiat"
+      ]
+    },
+    "answer": "gnb",
+    "accept": [
+      "lda"
+    ],
+    "why": "Pour un plancher de performance immédiat sur des variables numériques, le Naive Bayes gaussien s'entraîne en une ligne. Ses probabilités sont mal calibrées : c'est une baseline, pas un modèle final.",
+    "steps": [
+      "Séparer train / test",
+      "Entraîner un Naive Bayes gaussien",
+      "Évaluer (plancher de performance)",
+      "Comparer à un modèle plus fort"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.naive_bayes import GaussianNB\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.metrics import accuracy_score\n\ndf = pd.read_csv(\"donnees.csv\")            # x1, x2, x3, classe\nX = df.drop(columns=[\"classe\"]); y = df[\"classe\"]\nX_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25,\n                                          stratify=y, random_state=42)\n\nmodel = GaussianNB().fit(X_tr, y_tr)        # plancher de performance, une ligne\nprint(\"accuracy (baseline) =\", accuracy_score(y_te, model.predict(X_te)))"
+  },
+  {
+    "cat": "Clustering",
+    "color": "#12B39A",
+    "title": "Sous-populations elliptiques",
+    "context": "Regrouper des points formant des amas ELLIPTIQUES de tailles différentes ; on veut aussi une probabilité d'appartenance par point.",
+    "data": {
+      "cols": [
+        "x",
+        "y"
+      ],
+      "rows": [
+        [
+          "1.0",
+          "0.2"
+        ],
+        [
+          "1.2",
+          "0.4"
+        ],
+        [
+          "5.1",
+          "4.9"
+        ],
+        [
+          "4.8",
+          "5.2"
+        ]
+      ],
+      "extra": [
+        "amas elliptiques de tailles différentes",
+        "appartenance souple souhaitée"
+      ]
+    },
+    "answer": "gmm",
+    "accept": [
+      "kmeans"
+    ],
+    "why": "Des clusters elliptiques de tailles variées et un besoin d'appartenance souple : le mélange gaussien (GMM) modélise des ellipses et donne une probabilité par point, là où k-means impose des amas sphériques.",
+    "steps": [
+      "Standardiser les variables",
+      "Choisir le nombre de composantes via le BIC",
+      "Ajuster le mélange gaussien (GMM)",
+      "Exploiter les probabilités d'appartenance",
+      "Interpréter les groupes"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.mixture import GaussianMixture\n\ndf = pd.read_csv(\"donnees.csv\")            # x, y\nXs = StandardScaler().fit_transform(df)\n\n# choisir le nombre de composantes via le BIC\nfor k in range(1, 6):\n    print(k, round(GaussianMixture(k, random_state=42).fit(Xs).bic(Xs), 1))\n\ngmm = GaussianMixture(n_components=2, covariance_type=\"full\", random_state=42).fit(Xs)\ndf[\"cluster\"] = gmm.predict(Xs)\ndf[\"proba_max\"] = gmm.predict_proba(Xs).max(1)   # appartenance souple\nprint(df.head())"
+  },
+  {
+    "cat": "Anomalies",
+    "color": "#F0596B",
+    "title": "Anomalie locale par voisinage",
+    "context": "Repérer des transactions normales globalement mais ISOLÉES dans leur voisinage immédiat.",
+    "data": {
+      "cols": [
+        "montant",
+        "freq_jour",
+        "dist_domicile"
+      ],
+      "rows": [
+        [
+          "42",
+          "3",
+          "5"
+        ],
+        [
+          "38",
+          "4",
+          "4"
+        ],
+        [
+          "41",
+          "3",
+          "6"
+        ],
+        [
+          "39",
+          "1",
+          "480"
+        ]
+      ],
+      "extra": [
+        "point normal en global mais isolé localement",
+        "multivarié"
+      ]
+    },
+    "answer": "lof",
+    "accept": [
+      "isoforest"
+    ],
+    "why": "Une anomalie qui n'existe que par rapport au voisinage local (densité) : le Local Outlier Factor (LOF) la capte, là où des méthodes globales la manqueraient. On standardise et on règle n_neighbors.",
+    "steps": [
+      "Standardiser les variables",
+      "Régler n_neighbors (voisinage local)",
+      "Ajuster le LOF",
+      "Inspecter les points signalés (-1)",
+      "Comparer à l'Isolation Forest"
+    ],
+    "code": "import pandas as pd\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.neighbors import LocalOutlierFactor\n\ndf = pd.read_csv(\"donnees.csv\")            # montant, freq_jour, dist_domicile\nXs = StandardScaler().fit_transform(df)\n\nlof = LocalOutlierFactor(n_neighbors=20, contamination=0.05)\ndf[\"anomalie\"] = lof.fit_predict(Xs) == -1   # densité LOCALE\nprint(df[df[\"anomalie\"]])"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Ces données sont-elles normales ?",
+    "context": "Avant de choisir entre un test paramétrique et sa version non paramétrique, on veut vérifier la normalité d'une variable (petit échantillon).",
+    "data": {
+      "cols": [
+        "mesure"
+      ],
+      "rows": [
+        [
+          "12.1"
+        ],
+        [
+          "11.8"
+        ],
+        [
+          "12.4"
+        ],
+        [
+          "19.9"
+        ]
+      ],
+      "extra": [
+        "petit échantillon",
+        "décision : test paramétrique ou non ?"
+      ]
+    },
+    "answer": "shapiro",
+    "accept": [
+      "ks_test"
+    ],
+    "why": "Pour décider entre test paramétrique et non paramétrique, on vérifie la normalité : le test de Shapiro-Wilk, complété d'un QQ-plot. Sur grand échantillon, on se fierait davantage au graphique.",
+    "steps": [
+      "Appliquer le test de Shapiro-Wilk",
+      "Tracer un QQ-plot pour confirmer visuellement",
+      "Décider : test paramétrique ou non paramétrique",
+      "Conclure"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\nimport statsmodels.api as sm\nimport matplotlib.pyplot as plt\n\ndf = pd.read_csv(\"donnees.csv\")            # mesure\nstat, p = stats.shapiro(df[\"mesure\"])\nprint(f\"Shapiro p = {p:.4f}\")              # p < 0.05 -> on rejette la normalité\n\nsm.qqplot(df[\"mesure\"], line=\"s\"); plt.show()   # confirmation visuelle"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Variances comparables entre groupes ?",
+    "context": "Avant un test t / une ANOVA, on veut vérifier si plusieurs groupes ont des variances comparables.",
+    "data": {
+      "cols": [
+        "groupe",
+        "valeur"
+      ],
+      "rows": [
+        [
+          "A",
+          "10.2"
+        ],
+        [
+          "A",
+          "10.5"
+        ],
+        [
+          "B",
+          "9.8"
+        ],
+        [
+          "B",
+          "20.1"
+        ]
+      ],
+      "extra": [
+        "condition d'un test t / d'une ANOVA",
+        "variances peut-être inégales"
+      ]
+    },
+    "answer": "levene",
+    "accept": [],
+    "why": "L'égalité des variances est une condition du test t de Student et de l'ANOVA : le test de Levene la vérifie (plus robuste que Bartlett à la non-normalité). Si les variances diffèrent, on bascule sur les versions de Welch.",
+    "steps": [
+      "Regrouper les valeurs par groupe",
+      "Appliquer le test de Levene",
+      "Décider : variances égales ou version de Welch",
+      "Conclure"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # groupe, valeur\ngroupes = [g[\"valeur\"].values for _, g in df.groupby(\"groupe\")]\n\nstat, p = stats.levene(*groupes)           # robuste à la non-normalité\nprint(f\"Levene p = {p:.4f}\")               # p < 0.05 -> variances inégales (Welch)"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Variances égales (données normales)",
+    "context": "Avant une ANOVA, vous voulez vérifier l'égalité des variances de trois groupes. Un contrôle de normalité a montré que les données sont bien gaussiennes.",
+    "data": {
+      "cols": [
+        "groupe",
+        "valeur"
+      ],
+      "rows": [
+        [
+          "A",
+          "10.1"
+        ],
+        [
+          "A",
+          "10.4"
+        ],
+        [
+          "B",
+          "10.0"
+        ],
+        [
+          "C",
+          "13.2"
+        ]
+      ],
+      "extra": [
+        "données ~normales (vérifié)",
+        "condition d'égalité des variances pour l'ANOVA"
+      ]
+    },
+    "answer": "bartlett",
+    "accept": [
+      "levene"
+    ],
+    "why": "Comme la normalité est établie, le test de Bartlett est le plus puissant pour comparer les variances. En cas de doute sur la normalité, on lui préférerait Levene (plus robuste).",
+    "steps": [
+      "Confirmer la normalité des groupes",
+      "Regrouper les valeurs par groupe",
+      "Appliquer le test de Bartlett",
+      "Décider : variances égales ou version de Welch"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # groupe, valeur\ngroupes = [g[\"valeur\"].values for _, g in df.groupby(\"groupe\")]\n\n# normalité déjà vérifiée -> Bartlett (plus puissant que Levene ici)\nstat, p = stats.bartlett(*groupes)\nprint(f\"Bartlett p = {p:.4f}\")             # p < 0.05 -> variances inégales"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
+    "title": "Deux distributions qui diffèrent aux extrêmes",
+    "context": "Deux procédés donnent des mesures de moyenne proche, mais l'un produit bien plus de valeurs extrêmes. On veut comparer les distributions ENTIÈRES, surtout dans les queues.",
+    "data": {
+      "cols": [
+        "procede",
+        "mesure"
+      ],
+      "rows": [
+        [
+          "A",
+          "10.1"
+        ],
+        [
+          "A",
+          "9.8"
+        ],
+        [
+          "B",
+          "10.0"
+        ],
+        [
+          "B",
+          "24.5"
+        ]
+      ],
+      "extra": [
+        "moyennes proches, queues très différentes",
+        "comparer toute la distribution, pas la moyenne"
+      ]
+    },
+    "answer": "anderson",
+    "accept": [
+      "ks_test"
+    ],
+    "why": "On compare deux distributions entières en se concentrant sur les QUEUES : le test d'Anderson-Darling y est plus sensible que Kolmogorov-Smirnov (qui détecte surtout les écarts au centre).",
+    "steps": [
+      "Poser H0 (mêmes distributions) et fixer α",
+      "Superposer les ECDF pour visualiser",
+      "Appliquer le test d'Anderson-Darling",
+      "Comparer la p-value à α",
+      "Décrire où les distributions diffèrent"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # procede, mesure\na = df[df.procede == \"A\"][\"mesure\"]\nb = df[df.procede == \"B\"][\"mesure\"]\n\n# Anderson-Darling : plus sensible aux queues que KS\nres = stats.anderson_ksamp([a, b])\nprint(f\"statistique = {res.statistic:.3f} | p ≈ {res.significance_level:.4f}\")"
+  }
+]

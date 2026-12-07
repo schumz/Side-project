@@ -1,0 +1,16 @@
+# Clés d'API (agent) : ne jamais les publier
+.env
+
+# Données téléchargées depuis Kaggle : on publie le code, pas les jeux de données
+kaggle/**/data/
+*.csv
+*.zip
+
+# Python et Jupyter
+__pycache__/
+.ipynb_checkpoints/
+.venv/
+
+# Fichiers système
+.DS_Store
+.Rhistory

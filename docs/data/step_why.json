@@ -1,0 +1,1058 @@
+[
+  [
+    "train / validation / test",
+    "Réserver des données pour régler ET pour évaluer, sans jamais tricher."
+  ],
+  [
+    "train / validation",
+    "Réserver des données pour régler puis évaluer sans biais."
+  ],
+  [
+    "train / test",
+    "Isoler des données jamais vues : une évaluation honnête, sans fuite."
+  ],
+  [
+    "separer train",
+    "Isoler des données jamais vues, sinon le score est illusoire (fuite)."
+  ],
+  [
+    "pipeline",
+    "Enchaîner les transformations pour qu'elles s'ajustent sur le train seul (anti-fuite)."
+  ],
+  [
+    "cat_features",
+    "Laisser le modèle gérer nativement le catégoriel, sans one-hot ni fuite."
+  ],
+  [
+    "cible en log",
+    "Réduire l'asymétrie de la cible pour stabiliser l'apprentissage."
+  ],
+  [
+    "standardiser",
+    "Mettre les variables à la même échelle : requis pour les modèles à distance/gradient."
+  ],
+  [
+    "scaling",
+    "Mettre les variables à la même échelle : requis pour les modèles à distance/gradient."
+  ],
+  [
+    "scalez",
+    "Mettre les variables à la même échelle : requis pour les modèles à distance/gradient."
+  ],
+  [
+    "imputer",
+    "Combler les valeurs manquantes sans injecter d'info du test."
+  ],
+  [
+    "valeurs manquantes",
+    "Traiter les trous proprement avant de modéliser."
+  ],
+  [
+    "encoder",
+    "Transformer les catégories en nombres exploitables."
+  ],
+  [
+    "metrique",
+    "Aligner l'évaluation sur le vrai coût des erreurs, pas sur l'accuracy par défaut."
+  ],
+  [
+    "baseline",
+    "Fixer un point de référence simple à battre."
+  ],
+  [
+    "modele de base",
+    "Fixer un point de référence simple à battre."
+  ],
+  [
+    "early stopping",
+    "S'arrêter au bon moment pour éviter le sur-apprentissage."
+  ],
+  [
+    "hyperparametres",
+    "Optimiser les réglages en validation croisée — jamais sur le test."
+  ],
+  [
+    "validation temporelle",
+    "Entraîner sur le passé, tester sur le futur : jamais de mélange."
+  ],
+  [
+    "validation croisee",
+    "Estimer la performance de façon robuste et régler sans tricher."
+  ],
+  [
+    "seuil (3",
+    "Fixer le seuil de détection (écarts-types ou IQR)."
+  ],
+  [
+    "seuil de decision",
+    "Ajuster le point de bascule selon le coût relatif des erreurs."
+  ],
+  [
+    "ajuster le seuil",
+    "Ajuster le point de bascule selon le coût relatif des erreurs."
+  ],
+  [
+    "selection",
+    "Réduire bruit et sur-apprentissage en gardant les variables utiles (en CV)."
+  ],
+  [
+    "sélection",
+    "Réduire bruit et sur-apprentissage en gardant les variables utiles (en CV)."
+  ],
+  [
+    "reduire la dimension",
+    "Compresser et débruiter avant de modéliser."
+  ],
+  [
+    "reduire (",
+    "Compresser et débruiter avant de modéliser."
+  ],
+  [
+    "pca",
+    "Compresser en variables décorrélées et débruiter."
+  ],
+  [
+    "coude",
+    "Choisir le nombre de groupes en croisant inertie et silhouette."
+  ],
+  [
+    "silhouette",
+    "Choisir le nombre de groupes en croisant inertie et silhouette."
+  ],
+  [
+    "choisir k",
+    "Fixer le nombre de clusters de façon justifiée."
+  ],
+  [
+    "multi-sorties",
+    "Prédire plusieurs cibles à la fois avec un seul modèle."
+  ],
+  [
+    "chaque cible",
+    "Évaluer indépendamment chaque sortie."
+  ],
+  [
+    "interpreter les segments",
+    "Donner un sens métier à chaque groupe."
+  ],
+  [
+    "interpreter chaque cluster",
+    "Donner un sens métier à chaque groupe."
+  ],
+  [
+    "interpreter",
+    "Donner un sens métier aux résultats, au-delà des chiffres."
+  ],
+  [
+    "analyser les erreurs",
+    "Comprendre où le modèle échoue pour l'améliorer."
+  ],
+  [
+    "faux negatifs",
+    "Vérifier les cas coûteux qu'on ne veut surtout pas manquer."
+  ],
+  [
+    "evaluer sur le test",
+    "Mesurer la vraie capacité de généralisation."
+  ],
+  [
+    "evaluer chaque cible",
+    "Une métrique par sortie, car les cibles diffèrent."
+  ],
+  [
+    "evaluer",
+    "Mesurer la performance sur des données non vues."
+  ],
+  [
+    "poser h0",
+    "Cadrer le test AVANT de voir les données (anti p-hacking)."
+  ],
+  [
+    "definir la valeur de reference",
+    "Poser la cible de comparaison et le cadre du test."
+  ],
+  [
+    "definir la valeur",
+    "Poser la cible de comparaison et le cadre du test."
+  ],
+  [
+    "normalite des differences",
+    "Vérifier la condition du test apparié."
+  ],
+  [
+    "normalite",
+    "Condition clé : décide entre test paramétrique et non-paramétrique."
+  ],
+  [
+    "egalite des variances",
+    "Vérifier une condition du t-test/ANOVA (sinon, Welch)."
+  ],
+  [
+    "variances",
+    "Vérifier l'égalité des variances (sinon version de Welch)."
+  ],
+  [
+    "appariement",
+    "Confirmer que ce sont les mêmes sujets → test apparié."
+  ],
+  [
+    "appariés",
+    "Confirmer que ce sont les mêmes sujets → test apparié."
+  ],
+  [
+    "tableau de contingence",
+    "Croiser les deux variables qualitatives à tester."
+  ],
+  [
+    "effectifs attendus",
+    "Vérifier la validité du Khi-deux (sinon Fisher)."
+  ],
+  [
+    "assez de succes",
+    "Vérifier les conditions de validité du test de proportions."
+  ],
+  [
+    "nuage de points",
+    "Visualiser la relation : linéarité et valeurs extrêmes."
+  ],
+  [
+    "tracer le nuage",
+    "Visualiser la relation : linéarité et valeurs extrêmes."
+  ],
+  [
+    "corrélation de",
+    "Quantifier la force et le sens du lien."
+  ],
+  [
+    "correlation de",
+    "Quantifier la force et le sens du lien."
+  ],
+  [
+    "p-value",
+    "Comparer au seuil α pour décider de rejeter H0 ou non."
+  ],
+  [
+    "post-hoc",
+    "Localiser précisément quels groupes diffèrent."
+  ],
+  [
+    "taille d'effet",
+    "Mesurer l'AMPLEUR de l'effet, pas seulement son existence."
+  ],
+  [
+    "difference de taux",
+    "Chiffrer l'écart réel et son intervalle de confiance."
+  ],
+  [
+    "intervalle de confiance",
+    "Donner l'incertitude, plus parlant qu'un simple oui/non."
+  ],
+  [
+    "appliquer l'anova",
+    "Tester s'il existe une différence globale entre groupes."
+  ],
+  [
+    "appliquer le test",
+    "Calculer la statistique et la p-value du test choisi."
+  ],
+  [
+    "calculer le test",
+    "Calculer la statistique et la p-value du test choisi."
+  ],
+  [
+    "ajuster une regression de poisson",
+    "Modéliser correctement un comptage."
+  ],
+  [
+    "surdispersion",
+    "Vérifier si la variance dépasse la moyenne (→ Binomiale Négative)."
+  ],
+  [
+    "offset",
+    "Tenir compte d'une exposition variable entre observations."
+  ],
+  [
+    "comptage",
+    "Confirmer que la cible est bien un comptage (entier ≥ 0)."
+  ],
+  [
+    "lags",
+    "Créer des features passées : c'est ce qui permet de prévoir."
+  ],
+  [
+    "decalage",
+    "Créer des features passées : c'est ce qui permet de prévoir."
+  ],
+  [
+    "fenetre glissante",
+    "Résumer la dynamique récente (moyennes/écarts mobiles)."
+  ],
+  [
+    "calendrier",
+    "Capturer les effets de jour, mois, jours fériés."
+  ],
+  [
+    "information future",
+    "Garantir qu'aucune donnée du futur ne fuit dans les features."
+  ],
+  [
+    "decomposition stl",
+    "Séparer tendance, saisonnalité et résidu pour comprendre la série."
+  ],
+  [
+    "periode saisonniere",
+    "Indiquer la longueur du cycle pour la décomposition."
+  ],
+  [
+    "mode de saisonnalite",
+    "Choisir additif ou multiplicatif selon la série."
+  ],
+  [
+    "format attendu",
+    "Mettre la série au format requis (date, valeur)."
+  ],
+  [
+    "indexer la serie",
+    "Structurer la série dans le temps, à fréquence régulière."
+  ],
+  [
+    "jours feries",
+    "Intégrer les événements qui perturbent la série."
+  ],
+  [
+    "ajuster prophet",
+    "Modéliser tendance et saisonnalités automatiquement."
+  ],
+  [
+    "contamination",
+    "Estimer la proportion attendue d'anomalies."
+  ],
+  [
+    "anomalie metier",
+    "Définir ce qu'est une anomalie AVANT de modéliser."
+  ],
+  [
+    "anomalie MÉTIER",
+    "Définir ce qu'est une anomalie AVANT de modéliser."
+  ],
+  [
+    "score d'anormalite",
+    "Classer les points du plus au moins suspect."
+  ],
+  [
+    "trier par score",
+    "Classer les points du plus au moins suspect."
+  ],
+  [
+    "signaler les points",
+    "Marquer les valeurs hors seuil."
+  ],
+  [
+    "inspecter",
+    "Vérifier concrètement les cas remontés."
+  ],
+  [
+    "decider du traitement",
+    "Choisir : corriger, exclure, ou conserver la valeur extrême."
+  ],
+  [
+    "choisir z-score",
+    "Choisir la méthode adaptée à la distribution."
+  ],
+  [
+    "augmentation de donnees",
+    "Diversifier les images pour limiter le sur-apprentissage."
+  ],
+  [
+    "redimensionner",
+    "Préparer les images au format du réseau pré-entraîné."
+  ],
+  [
+    "nouvelle tete",
+    "Réutiliser un modèle pré-entraîné, n'entraîner que la couche finale."
+  ],
+  [
+    "entrainer la nouvelle tete",
+    "Réutiliser un modèle pré-entraîné, n'entraîner que la couche finale."
+  ],
+  [
+    "vectoriser",
+    "Transformer le texte en vecteurs numériques (TF-IDF)."
+  ],
+  [
+    "nettoyer le texte",
+    "Normaliser le texte (casse, ponctuation) avant vectorisation."
+  ],
+  [
+    "nettoyage leger",
+    "Normaliser le texte avant vectorisation."
+  ],
+  [
+    "haute cardinalite",
+    "Repérer les variables à très nombreuses catégories."
+  ],
+  [
+    "redondantes",
+    "Repérer les variables inutiles ou dupliquées."
+  ],
+  [
+    "declarer les colonnes",
+    "Indiquer au modèle quelles colonnes sont catégorielles."
+  ],
+  [
+    "biomarqueurs retenus",
+    "Vérifier les variables gardées par la pénalité."
+  ],
+  [
+    "variables retenues",
+    "Vérifier les variables gardées par la pénalité."
+  ],
+  [
+    "variables selectionnees",
+    "Vérifier les variables gardées par la pénalité."
+  ],
+  [
+    "inspecter les variables",
+    "Vérifier les variables gardées par la pénalité."
+  ],
+  [
+    "coefficients",
+    "Lire l'effet de chaque variable (interprétation)."
+  ],
+  [
+    "ajuster lasso",
+    "Régulariser et sélectionner automatiquement les variables."
+  ],
+  [
+    "ajuster une regression logistique penalisee",
+    "Classer ET sélectionner les variables (L1)."
+  ],
+  [
+    "entrainer une regression logistique",
+    "Établir un modèle interprétable de référence."
+  ],
+  [
+    "lire les coefficients",
+    "Identifier les facteurs qui pèsent le plus."
+  ],
+  [
+    "entrainer un svm",
+    "Séparer les classes avec une marge maximale."
+  ],
+  [
+    "entrainer un gradient boosting",
+    "Capter les non-linéarités avec un modèle performant."
+  ],
+  [
+    "entrainer catboost",
+    "Exploiter nativement le catégoriel à haute cardinalité."
+  ],
+  [
+    "entrainer un random forest",
+    "Baseline robuste, peu sensible aux réglages."
+  ],
+  [
+    "entrainer une baseline",
+    "Fixer un point de référence simple à battre."
+  ],
+  [
+    "ajuster une ridge",
+    "Régulariser un modèle linéaire."
+  ],
+  [
+    "ajuster k-means",
+    "Regrouper autour de centroïdes."
+  ],
+  [
+    "regler eps",
+    "Contrôler la portée du voisinage (densité) de DBSCAN."
+  ],
+  [
+    "ajuster dbscan",
+    "Trouver des formes libres et isoler le bruit."
+  ],
+  [
+    "isoler les points de bruit",
+    "Récupérer les points atypiques (label -1)."
+  ],
+  [
+    "cartographier",
+    "Visualiser et interpréter les zones trouvées."
+  ],
+  [
+    "appliquer umap",
+    "Projeter en 2D pour visualiser la structure."
+  ],
+  [
+    "colorer les points",
+    "Interpréter la projection avec une variable connue."
+  ],
+  [
+    "structure locale",
+    "Ne lire que la proximité locale, pas les distances globales."
+  ],
+  [
+    "explorer",
+    "Comprendre les données et repérer les pièges (manquants, asymétrie, déséquilibre)."
+  ],
+  [
+    "constater",
+    "Diagnostiquer la structure du problème avant de choisir."
+  ],
+  [
+    "vérifier que la cible",
+    "Confirmer la nature de la cible avant de choisir le modèle."
+  ],
+  [
+    "superposer les ecdf",
+    "Comparer visuellement les distributions."
+  ],
+  [
+    "conclure",
+    "Formuler la décision finale, avec nuance (significatif ≠ important)."
+  ],
+  [
+    "comparer avec/sans",
+    "Mesurer l'apport réel de l'étape (ici, la sélection)."
+  ],
+  [
+    "nettoyer",
+    "Normaliser le texte (casse, ponctuation) avant vectorisation."
+  ],
+  [
+    "regler le boosting",
+    "Optimiser le boosting et pondérer les classes déséquilibrées."
+  ],
+  [
+    "ponderer les classes",
+    "Compenser le déséquilibre pour ne pas ignorer la classe rare."
+  ],
+  [
+    "nombre de composantes",
+    "Garder assez de composantes pour conserver l'essentiel de la variance."
+  ],
+  [
+    "transformer train",
+    "Appliquer au test la transformation ajustée sur le train."
+  ],
+  [
+    "sur les composantes",
+    "Modéliser sur les features compressées et décorrélées."
+  ],
+  [
+    "h0",
+    "Cadrer le test AVANT de voir les données (anti p-hacking)."
+  ],
+  [
+    "linearite",
+    "Vérifier la linéarité, condition de la corrélation de Pearson."
+  ],
+  [
+    "causalite",
+    "Ne pas confondre lien statistique et lien de cause à effet."
+  ],
+  [
+    "non-linearite",
+    "Détecter courbure et valeurs extrêmes (oriente vers Spearman)."
+  ],
+  [
+    "fenetre temporelle",
+    "Tester la prévision sur une période récente réservée."
+  ],
+  [
+    "tendance et saisonnalite",
+    "Lire les composantes structurelles extraites."
+  ],
+  [
+    "residu",
+    "Examiner ce qui reste une fois tendance et saison retirées."
+  ],
+  [
+    "isolation forest",
+    "Isoler les points 'faciles à séparer' comme anomalies."
+  ],
+  [
+    "distributions differ",
+    "Caractériser où et comment les distributions s'écartent."
+  ],
+  [
+    "k-means",
+    "Regrouper les points autour de centroïdes."
+  ],
+  [
+    "censure",
+    "Gérer les sujets pas encore arrivés à l'événement (données censurées)."
+  ],
+  [
+    "indicateur d'evenement",
+    "Coder l'événement (1) vs la censure (0) pour l'analyse de survie."
+  ],
+  [
+    "sujets censures",
+    "Repérer les observations incomplètes (pas d'événement observé)."
+  ],
+  [
+    "courbe de survie",
+    "Estimer la probabilité de survie au fil du temps."
+  ],
+  [
+    "kaplan",
+    "Estimer/visualiser la survie en gérant la censure."
+  ],
+  [
+    "modele de cox",
+    "Quantifier l'effet des variables sur le risque (hazard ratios)."
+  ],
+  [
+    "proportionnalite des risques",
+    "Vérifier l'hypothèse clé du modèle de Cox."
+  ],
+  [
+    "hazard",
+    "Lire l'effet multiplicatif de chaque variable sur le risque."
+  ],
+  [
+    "log-rank",
+    "Comparer statistiquement les courbes de survie de deux groupes."
+  ],
+  [
+    "factorisation",
+    "Apprendre des profils latents d'utilisateurs et d'items."
+  ],
+  [
+    "recommandations top-n",
+    "Proposer les items les plus pertinents pour chaque utilisateur."
+  ],
+  [
+    "utilisateur, item",
+    "Structurer les données en (utilisateur, item, note)."
+  ],
+  [
+    "par interactions",
+    "Séparer les données par interactions pour évaluer la reco."
+  ],
+  [
+    "transactions",
+    "Structurer les paniers pour l'extraction de règles."
+  ],
+  [
+    "support minimal",
+    "Filtrer les motifs selon une fréquence minimale."
+  ],
+  [
+    "itemsets",
+    "Extraire les ensembles d'items fréquents, base des règles."
+  ],
+  [
+    "regles",
+    "Extraire les règles « si A alors B »."
+  ],
+  [
+    "lift",
+    "Trier les règles par force (lift) au-delà du hasard."
+  ],
+  [
+    "goulot",
+    "Fixer la dimension compressée de l'autoencodeur."
+  ],
+  [
+    "reconstruire",
+    "Entraîner le réseau à reproduire son entrée."
+  ],
+  [
+    "reconstruction",
+    "Utiliser l'erreur de reconstruction comme score d'anomalie."
+  ],
+  [
+    "noyau",
+    "Choisir le noyau (RBF) qui déplie les structures non linéaires."
+  ],
+  [
+    "graphe de similarite",
+    "Relier les points par un graphe pour le clustering spectral."
+  ],
+  [
+    "min_cluster",
+    "Fixer la taille minimale d'un groupe (HDBSCAN)."
+  ],
+  [
+    "par quantile",
+    "Entraîner un modèle par borne pour obtenir un intervalle."
+  ],
+  [
+    "couverture",
+    "Vérifier que l'intervalle contient bien la bonne proportion."
+  ],
+  [
+    "croisement des quantiles",
+    "Éviter que les bornes de l'intervalle se croisent."
+  ],
+  [
+    "fourchette",
+    "Présenter un intervalle exploitable côté métier."
+  ],
+  [
+    "incertitude",
+    "Exploiter l'écart-type prédit comme mesure d'incertitude."
+  ],
+  [
+    "paires (avant",
+    "Croiser les réponses avant/après pour le test apparié."
+  ],
+  [
+    "discordantes",
+    "Ne compter que les paires qui changent (McNemar)."
+  ],
+  [
+    "interaction",
+    "Tester si l'effet d'un facteur dépend de l'autre."
+  ],
+  [
+    "deux facteurs",
+    "Étudier deux facteurs et leur interaction."
+  ],
+  [
+    "sphericite",
+    "Vérifier une condition de l'ANOVA à mesures répétées."
+  ],
+  [
+    "binomial",
+    "Tester une proportion de façon exacte (petit effectif)."
+  ],
+  [
+    "proportion attendue",
+    "Comparer la proportion observée à une valeur de référence."
+  ],
+  [
+    "adequation",
+    "Comparer une répartition observée à une répartition attendue."
+  ],
+  [
+    "equilibre du de",
+    "Conclure sur la conformité de la répartition observée."
+  ],
+  [
+    "variable connue seulement apres",
+    "Détecter une fuite : information indisponible à la prédiction."
+  ],
+  [
+    "retirer la variable qui fuit",
+    "Supprimer la colonne qui encode la cible (fuite)."
+  ],
+  [
+    "dispersion de chaque classe",
+    "Comparer les covariances pour choisir LDA vs QDA."
+  ],
+  [
+    "covariance par classe",
+    "Autoriser des frontières courbes (QDA)."
+  ],
+  [
+    "modeles diversifies",
+    "Combiner des modèles aux erreurs peu corrélées (stacking)."
+  ],
+  [
+    "out-of-fold",
+    "Nourrir le méta-modèle sans fuite (prédictions hors pli)."
+  ],
+  [
+    "meta-modele",
+    "Apprendre à combiner les modèles de base."
+  ],
+  [
+    "rang",
+    "Travailler sur des rangs (corrélation robuste)."
+  ],
+  [
+    "comparer a la lda",
+    "Confronter la QDA à la LDA (plus simple)."
+  ],
+  [
+    "ajuster une lda",
+    "Établir une baseline linéaire rapide et stable."
+  ],
+  [
+    "naive bayes",
+    "Baseline probabiliste quasi instantanée."
+  ],
+  [
+    "modeles de base",
+    "Régler d'abord de bons modèles individuels à combiner."
+  ],
+  [
+    "lissage exponentiel",
+    "Prévoir tendance et saisonnalité (Holt-Winters)."
+  ],
+  [
+    "sous-groupes",
+    "Comparer la survie de sous-populations."
+  ],
+  [
+    "covariables",
+    "Inclure les variables explicatives du risque."
+  ],
+  [
+    "deux groupes (durees",
+    "Séparer les groupes à comparer en survie."
+  ],
+  [
+    "processus gaussien",
+    "Prédire avec une incertitude calibrée sur petit jeu."
+  ],
+  [
+    "hdbscan",
+    "Clustering par densité, sans réglage d'eps."
+  ],
+  [
+    "bruit",
+    "Récupérer les points atypiques (label -1)."
+  ],
+  [
+    "dbscan",
+    "Comparer à un clustering par densité (formes libres)."
+  ],
+  [
+    "nombre de clusters",
+    "Fixer le nombre de groupes à former."
+  ],
+  [
+    "clustering spectral",
+    "Séparer des formes non convexes via un graphe."
+  ],
+  [
+    "composantes comme features",
+    "Réutiliser les composantes réduites comme variables d'entrée."
+  ],
+  [
+    "spearman",
+    "Comparer avec la corrélation de rang de Spearman."
+  ],
+  [
+    "mesures repetees",
+    "Comparer des conditions sur les mêmes sujets."
+  ],
+  [
+    "succes k",
+    "Compter les succès sur le total d'essais."
+  ],
+  [
+    "anova est significative",
+    "Partir d'une différence globale déjà établie."
+  ],
+  [
+    "les paires",
+    "Comparer les groupes deux à deux."
+  ],
+  [
+    "effectifs observes",
+    "Compter les occurrences par catégorie."
+  ],
+  [
+    "attendu est",
+    "Vérifier la validité du test (effectifs attendus suffisants)."
+  ],
+  [
+    "residus",
+    "Contrôler les hypothèses du modèle linéaire (résidus)."
+  ],
+  [
+    "arbre de profondeur",
+    "Brider l'arbre pour rester lisible et éviter le sur-apprentissage."
+  ],
+  [
+    "visualiser l'arbre",
+    "Lire le modèle sous forme de règles « si… alors »."
+  ],
+  [
+    "choisir k par validation",
+    "Régler le nombre de voisins sans sur-ajuster."
+  ],
+  [
+    "baseline tf-idf",
+    "Fixer une référence texte simple à battre."
+  ],
+  [
+    "tokeniser",
+    "Découper le texte pour le modèle pré-entraîné."
+  ],
+  [
+    "fine-tuner",
+    "Adapter un modèle pré-entraîné à vos données."
+  ],
+  [
+    "echantillon",
+    "Estimer les réglages sur un sous-ensemble pour aller vite."
+  ],
+  [
+    "minibatch",
+    "Traiter les données par lots pour passer à l'échelle."
+  ],
+  [
+    "liaison",
+    "Choisir la règle de fusion des groupes (Ward)."
+  ],
+  [
+    "dendrogramme",
+    "Visualiser la hiérarchie pour choisir où couper."
+  ],
+  [
+    "ou couper",
+    "Fixer la granularité en coupant le dendrogramme."
+  ],
+  [
+    "truncatedsvd",
+    "Réduire une matrice creuse sans la densifier (LSA)."
+  ],
+  [
+    "vectoriser les documents",
+    "Transformer les textes en vecteurs TF-IDF."
+  ],
+  [
+    "t-sne",
+    "Projeter en 2D pour révéler des groupes locaux."
+  ],
+  [
+    "perplexity",
+    "Régler l'échelle locale de t-SNE."
+  ],
+  [
+    "pca (~50",
+    "Réduire d'abord le bruit avant t-SNE."
+  ],
+  [
+    "wilcoxon",
+    "Comparer des mesures appariées sans hypothèse de normalité."
+  ],
+  [
+    "kruskal",
+    "Comparer 3+ groupes sans hypothèse de normalité."
+  ],
+  [
+    "dunn",
+    "Localiser quels groupes diffèrent (post-hoc non paramétrique)."
+  ],
+  [
+    "fisher",
+    "Tester un tableau 2×2 à faibles effectifs (exact)."
+  ],
+  [
+    "stationnaire",
+    "Retirer tendance/saisonnalité pour appliquer ARIMA."
+  ],
+  [
+    "acf",
+    "Identifier les ordres p et q via les autocorrélations."
+  ],
+  [
+    "modele arima",
+    "Modéliser une série univariée régulière."
+  ],
+  [
+    "donnees majoritairement normales",
+    "Apprendre la « forme du normal » (One-Class SVM)."
+  ],
+  [
+    "nu et gamma",
+    "Régler la sensibilité du One-Class SVM."
+  ],
+  [
+    "flaguer",
+    "Signaler les points qui s'écartent du normal."
+  ],
+  [
+    "mlp",
+    "Réseau de neurones pour du tabulaire volumineux."
+  ],
+  [
+    "naive bayes gaussien",
+    "Baseline instantanée sur variables numériques."
+  ],
+  [
+    "plancher de performance",
+    "Fixer un minimum à dépasser."
+  ],
+  [
+    "bic",
+    "Choisir le nombre de composantes du mélange gaussien."
+  ],
+  [
+    "mélange gaussien",
+    "Modéliser des clusters elliptiques (appartenance souple)."
+  ],
+  [
+    "gaussien (gmm",
+    "Modéliser des clusters elliptiques (appartenance souple)."
+  ],
+  [
+    "n_neighbors",
+    "Définir la taille du voisinage local (LOF)."
+  ],
+  [
+    "lof",
+    "Détecter les anomalies locales par densité."
+  ],
+  [
+    "shapiro",
+    "Tester la normalité pour choisir le bon test."
+  ],
+  [
+    "qq-plot",
+    "Confirmer visuellement la normalité."
+  ],
+  [
+    "levene",
+    "Vérifier l'égalité des variances (sinon Welch)."
+  ],
+  [
+    "regrouper les valeurs",
+    "Organiser les données par groupe avant le test."
+  ],
+  [
+    "regression lineaire (ols",
+    "Lire l'effet de chaque variable (coefficients, p-values)."
+  ],
+  [
+    "entrainer le k-nn",
+    "Classer chaque point selon ses voisins les plus proches."
+  ],
+  [
+    "stabilite sur plusieurs",
+    "S'assurer que les clusters ne dépendent pas du hasard."
+  ],
+  [
+    "enchainer avec un classifieur",
+    "Utiliser les composantes réduites pour prédire."
+  ],
+  [
+    "construire la table 2",
+    "Croiser les deux variables en tableau de contingence."
+  ],
+  [
+    "valider sur des cas connus",
+    "Confronter les anomalies détectées à des cas de référence."
+  ],
+  [
+    "comparer au gradient boosting",
+    "Vérifier que le modèle complexe bat bien la référence."
+  ],
+  [
+    "comparer a un modele plus fort",
+    "Situer la baseline face à un modèle plus performant."
+  ],
+  [
+    "probabilites d'appartenance",
+    "Exploiter l'appartenance souple de chaque point."
+  ],
+  [
+    "confirmer la normalite",
+    "Vérifier que Bartlett est applicable (données normales)."
+  ],
+  [
+    "bartlett",
+    "Comparer les variances quand les données sont normales."
+  ],
+  [
+    "anderson-darling",
+    "Comparer deux distributions, surtout dans les queues."
+  ]
+]

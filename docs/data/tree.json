@@ -1,0 +1,1298 @@
+{
+  "root": {
+    "type": "q",
+    "step": "Point de départ",
+    "prompt": "Quel type de problème rencontrez-vous ?",
+    "hint": "Choisissez ce qui décrit le mieux votre objectif. On affine ensuite.",
+    "options": [
+      {
+        "emoji": "📈",
+        "label": "Prédire une valeur numérique",
+        "desc": "Un prix, une quantité, un score continu.",
+        "color": "#6D5EF6",
+        "next": "q_reg_data"
+      },
+      {
+        "emoji": "🏷️",
+        "label": "Prédire une catégorie",
+        "desc": "Oui/non, une classe parmi plusieurs.",
+        "color": "#3D7BFF",
+        "next": "q_clf_data"
+      },
+      {
+        "emoji": "🧩",
+        "label": "Regrouper sans étiquettes",
+        "desc": "Segmenter, trouver des groupes naturels.",
+        "color": "#12B39A",
+        "next": "q_clu"
+      },
+      {
+        "emoji": "🔻",
+        "label": "Réduire la dimension",
+        "desc": "Compresser ou visualiser des données.",
+        "color": "#20A5E0",
+        "next": "q_dim"
+      },
+      {
+        "emoji": "🧪",
+        "label": "Tester une hypothèse",
+        "desc": "Comparer des groupes, mesurer un lien.",
+        "color": "#F79824",
+        "next": "q_stat"
+      },
+      {
+        "emoji": "⏳",
+        "label": "Série temporelle",
+        "desc": "Prévoir ou analyser dans le temps.",
+        "color": "#F45D9C",
+        "next": "q_ts"
+      },
+      {
+        "emoji": "🚨",
+        "label": "Détecter des anomalies",
+        "desc": "Repérer des points inhabituels.",
+        "color": "#F0596B",
+        "next": "q_anom"
+      },
+      {
+        "emoji": "⌛",
+        "label": "Analyse de survie / durées",
+        "desc": "Temps jusqu'à un événement.",
+        "color": "#B5495B",
+        "next": "q_surv"
+      },
+      {
+        "emoji": "🛒",
+        "label": "Recommandation & associations",
+        "desc": "Suggérer, trouver des règles.",
+        "color": "#5A6BB0",
+        "next": "q_other"
+      }
+    ]
+  },
+  "q_reg_data": {
+    "type": "q",
+    "step": "Régression · Données",
+    "prompt": "Quel type de données manipulez-vous ?",
+    "hint": "La nature des données oriente fortement le choix.",
+    "options": [
+      {
+        "emoji": "🗂️",
+        "label": "Tabulaires",
+        "desc": "Des colonnes et des lignes.",
+        "next": "q_reg_size"
+      },
+      {
+        "emoji": "📝",
+        "label": "Texte",
+        "desc": "Des documents, avis, phrases.",
+        "next": "r_reg_text"
+      },
+      {
+        "emoji": "🖼️",
+        "label": "Images",
+        "desc": "Des photos ou images.",
+        "next": "r_reg_img"
+      },
+      {
+        "emoji": "⏳",
+        "label": "Série temporelle",
+        "desc": "Indexées par le temps.",
+        "next": "q_ts"
+      }
+    ]
+  },
+  "q_reg_size": {
+    "type": "q",
+    "step": "Régression · Contexte",
+    "prompt": "Quelle est la taille de votre jeu de données ?",
+    "hint": "La taille conditionne fortement le choix : petit → simple et régularisé, grand → boosting ou réseau.",
+    "options": [
+      {
+        "emoji": "🌱",
+        "label": "Petit (< ~1 000 lignes)",
+        "desc": "Peu d'exemples.",
+        "meta": {
+          "ctx": "s"
+        },
+        "next": "q_reg_prio"
+      },
+      {
+        "emoji": "🌿",
+        "label": "Moyen (1k – 100k)",
+        "desc": "Cas le plus courant.",
+        "meta": {
+          "ctx": "m"
+        },
+        "next": "q_reg_prio"
+      },
+      {
+        "emoji": "🌳",
+        "label": "Grand (> 100k lignes)",
+        "desc": "Beaucoup de données.",
+        "meta": {
+          "ctx": "l"
+        },
+        "next": "q_reg_prio"
+      }
+    ]
+  },
+  "q_reg_prio": {
+    "type": "q",
+    "step": "Régression · Priorité",
+    "prompt": "Quelle est votre priorité ?",
+    "hint": "Interprétabilité, performance, robustesse au grand nombre de variables, ou cible de comptage ?",
+    "options": [
+      {
+        "emoji": "🔍",
+        "label": "Comprendre & expliquer",
+        "desc": "Lire l'effet de chaque variable.",
+        "next": "r_reg_interp"
+      },
+      {
+        "emoji": "🏆",
+        "label": "Performance maximale",
+        "desc": "Le meilleur score possible.",
+        "next": "r_reg_perf"
+      },
+      {
+        "emoji": "🧮",
+        "label": "Beaucoup de variables",
+        "desc": "Colinéarité, sélection automatique.",
+        "next": "r_reg_reg"
+      },
+      {
+        "emoji": "🔢",
+        "label": "Ma cible est un comptage",
+        "desc": "Un nombre d'événements (0,1,2,3…).",
+        "next": "r_reg_count"
+      },
+      {
+        "emoji": "📶",
+        "label": "Prédire un intervalle / une incertitude",
+        "desc": "Pas une valeur unique.",
+        "next": "r_reg_interval"
+      }
+    ]
+  },
+  "r_reg_interp": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Pour l'interprétabilité, commencez par la régression linéaire. Colinéarité ou beaucoup de variables : passez à sa version régularisée. L'arbre reste lisible mais moins précis.",
+    "candidates": [
+      "linreg",
+      "linreg_reg",
+      "dtree"
+    ]
+  },
+  "r_reg_perf": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Sur tabulaire, le gradient boosting domine. LightGBM par défaut, CatBoost si beaucoup de catégoriel, Random Forest comme baseline robuste. Le réseau (MLP) n'a d'intérêt que sur gros volume ; le stacking pour le dernier pourcent.",
+    "candidates": [
+      "gbm",
+      "catboost",
+      "rf",
+      "mlp",
+      "stacking"
+    ]
+  },
+  "r_reg_reg": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Face à de nombreuses variables corrélées, la régularisation stabilise le modèle. Lasso sélectionne, Ridge stabilise, ElasticNet fait les deux — le boosting reste un comparatif utile.",
+    "candidates": [
+      "linreg_reg",
+      "gbm",
+      "rf"
+    ]
+  },
+  "r_reg_count": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Cible de comptage : la régression de Poisson est le bon cadre statistique (attention à la surdispersion). Le gradient boosting reste souvent le plus performant en pur prédictif.",
+    "candidates": [
+      "poisson",
+      "gbm"
+    ]
+  },
+  "r_reg_text": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Commencez TOUJOURS par la baseline TF-IDF : rapide et redoutable. Ne passez aux transformers que si le gain le justifie.",
+    "candidates": [
+      "tfidf_ridge",
+      "transformer"
+    ]
+  },
+  "r_reg_img": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Pour des images, le transfer learning est presque toujours la meilleure porte d'entrée.",
+    "candidates": [
+      "cnn_transfer"
+    ]
+  },
+  "q_clf_data": {
+    "type": "q",
+    "step": "Classification · Données",
+    "prompt": "Quel type de données manipulez-vous ?",
+    "hint": "La nature des données oriente le choix du modèle.",
+    "options": [
+      {
+        "emoji": "🗂️",
+        "label": "Tabulaires",
+        "desc": "Des colonnes et des lignes.",
+        "next": "q_clf_ctx"
+      },
+      {
+        "emoji": "📝",
+        "label": "Texte",
+        "desc": "Classer des documents.",
+        "next": "r_clf_text"
+      },
+      {
+        "emoji": "🖼️",
+        "label": "Images",
+        "desc": "Classer des images.",
+        "next": "r_clf_img"
+      }
+    ]
+  },
+  "q_clf_ctx": {
+    "type": "q",
+    "step": "Classification · Contexte",
+    "prompt": "Décrivez votre contexte.",
+    "hint": "Taille du jeu et équilibre des classes changent le modèle, la configuration et la métrique.",
+    "options": [
+      {
+        "emoji": "⚖️",
+        "label": "Taille moyenne, classes équilibrées",
+        "desc": "Le cas standard.",
+        "meta": {
+          "ctx": "m"
+        },
+        "next": "q_clf_prio"
+      },
+      {
+        "emoji": "🌱",
+        "label": "Petit jeu (< ~1 000 lignes)",
+        "desc": "Peu d'exemples.",
+        "meta": {
+          "ctx": "s"
+        },
+        "next": "q_clf_prio"
+      },
+      {
+        "emoji": "🌳",
+        "label": "Grand volume (> 100k)",
+        "desc": "Beaucoup de données.",
+        "meta": {
+          "ctx": "l"
+        },
+        "next": "q_clf_prio"
+      },
+      {
+        "emoji": "🎢",
+        "label": "Classes déséquilibrées",
+        "desc": "Positif rare (fraude, maladie).",
+        "meta": {
+          "ctx": "imb"
+        },
+        "next": "q_clf_prio"
+      }
+    ]
+  },
+  "q_clf_prio": {
+    "type": "q",
+    "step": "Classification · Priorité",
+    "prompt": "Qu'est-ce qui compte le plus ?",
+    "hint": "Explicabilité, performance brute, ou petit jeu à frontière nette ?",
+    "options": [
+      {
+        "emoji": "🔍",
+        "label": "Comprendre & expliquer",
+        "desc": "Justifier chaque décision.",
+        "next": "r_clf_interp"
+      },
+      {
+        "emoji": "🏆",
+        "label": "Performance maximale",
+        "desc": "Le meilleur score possible.",
+        "next": "r_clf_perf"
+      },
+      {
+        "emoji": "🎯",
+        "label": "Petit jeu, frontière nette",
+        "desc": "Peu de données, séparation claire.",
+        "next": "r_clf_small"
+      }
+    ]
+  },
+  "r_clf_interp": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Pour l'explicabilité, la régression logistique donne des probabilités lisibles ; l'arbre se lit comme une suite de règles. La forêt reste un comparatif robuste.",
+    "candidates": [
+      "logreg",
+      "dtree",
+      "rf"
+    ]
+  },
+  "r_clf_perf": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Sur tabulaire, le gradient boosting est le champion. CatBoost si beaucoup de catégoriel, Random Forest comme baseline solide. Le réseau (MLP) n'a d'intérêt que sur gros volume ; le stacking pour le dernier pourcent.",
+    "candidates": [
+      "gbm",
+      "catboost",
+      "rf",
+      "mlp",
+      "stacking"
+    ]
+  },
+  "r_clf_small": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Sur un petit jeu bien séparable : le SVM à noyau brille, la régression logistique reste une valeur sûre. LDA/QDA et Naive Bayes gaussien sont d'excellentes baselines rapides ; k-NN, une référence intuitive.",
+    "candidates": [
+      "svm",
+      "logreg",
+      "lda",
+      "qda",
+      "gnb",
+      "knn"
+    ]
+  },
+  "r_clf_text": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Baseline TF-IDF d'abord (logistique ou Naive Bayes). Transformers seulement si le besoin de finesse le justifie.",
+    "candidates": [
+      "tfidf_logreg",
+      "naivebayes",
+      "transformer"
+    ]
+  },
+  "r_clf_img": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Le transfer learning sur un CNN pré-entraîné est la meilleure option, même avec peu d'images.",
+    "candidates": [
+      "cnn_transfer"
+    ]
+  },
+  "q_clu": {
+    "type": "q",
+    "step": "Clustering",
+    "prompt": "Que savez-vous de vos groupes ?",
+    "hint": "Le bon algorithme dépend de ce que vous connaissez de la structure.",
+    "options": [
+      {
+        "emoji": "🎯",
+        "label": "Nombre connu, groupes compacts",
+        "desc": "Vous visez k clusters ~sphériques.",
+        "next": "r_clu_kmeans"
+      },
+      {
+        "emoji": "🌀",
+        "label": "Nombre inconnu, formes libres",
+        "desc": "Formes arbitraires, gérer le bruit.",
+        "next": "r_clu_dbscan"
+      },
+      {
+        "emoji": "🌳",
+        "label": "Je veux une hiérarchie",
+        "desc": "Explorer via un dendrogramme.",
+        "next": "r_clu_h"
+      },
+      {
+        "emoji": "⚡",
+        "label": "Très gros volume",
+        "desc": "Des millions de lignes.",
+        "next": "r_clu_big"
+      }
+    ]
+  },
+  "r_clu_kmeans": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "k-means est le réflexe pour des groupes compacts (choisissez k via le coude + silhouette). Le GMM gère des clusters elliptiques et donne une appartenance souple ; le hiérarchique aide à explorer.",
+    "candidates": [
+      "kmeans",
+      "gmm",
+      "agglo"
+    ]
+  },
+  "r_clu_dbscan": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "DBSCAN trouve des formes arbitraires et isole le bruit. HDBSCAN évite le réglage d'eps et gère des densités variables ; le clustering spectral excelle sur des formes entrelacées.",
+    "candidates": [
+      "dbscan",
+      "hdbscan",
+      "spectral",
+      "agglo"
+    ]
+  },
+  "r_clu_h": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Le clustering hiérarchique produit un dendrogramme : idéal pour explorer plusieurs granularités.",
+    "candidates": [
+      "agglo",
+      "kmeans"
+    ]
+  },
+  "r_clu_big": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Sur de très gros volumes, MiniBatch k-means garde la logique de k-means en bien plus rapide.",
+    "candidates": [
+      "minibatch_kmeans",
+      "kmeans"
+    ]
+  },
+  "q_dim": {
+    "type": "q",
+    "step": "Réduction de dimension",
+    "prompt": "Dans quel but réduisez-vous ?",
+    "hint": "Compresser pour un modèle, ou visualiser pour comprendre ?",
+    "options": [
+      {
+        "emoji": "🗜️",
+        "label": "Compresser / créer des features",
+        "desc": "Décorréler, alléger, débruiter.",
+        "next": "r_dim_comp"
+      },
+      {
+        "emoji": "👁️",
+        "label": "Visualiser en 2D/3D",
+        "desc": "Voir la structure des données.",
+        "next": "r_dim_viz"
+      },
+      {
+        "emoji": "📝",
+        "label": "Données textuelles creuses",
+        "desc": "Réduire une matrice TF-IDF.",
+        "next": "r_dim_sparse"
+      }
+    ]
+  },
+  "r_dim_comp": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "La PCA est l'outil de référence pour compresser des variables corrélées. Pour des structures non linéaires, Kernel PCA ou un autoencodeur ; TruncatedSVD pour les matrices creuses.",
+    "candidates": [
+      "pca",
+      "kernelpca",
+      "svd",
+      "autoencoder"
+    ]
+  },
+  "r_dim_viz": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Pour visualiser, UMAP préserve mieux la structure globale ; t-SNE reste un classique pour les groupes locaux. À réserver à l'exploration.",
+    "candidates": [
+      "umap",
+      "tsne",
+      "pca"
+    ]
+  },
+  "r_dim_sparse": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Sur une matrice creuse (TF-IDF), TruncatedSVD (LSA) est la bonne réduction — la PCA classique ne convient pas.",
+    "candidates": [
+      "svd",
+      "pca"
+    ]
+  },
+  "q_stat": {
+    "type": "q",
+    "step": "Tests statistiques",
+    "prompt": "Que voulez-vous tester ?",
+    "hint": "On affine ensuite selon la structure, puis la condition (normalité, effectif), jusqu'à UN test.",
+    "options": [
+      {
+        "emoji": "⚖️",
+        "label": "Comparer des moyennes / positions",
+        "desc": "Un ou plusieurs groupes.",
+        "next": "q_sm"
+      },
+      {
+        "emoji": "🅰️",
+        "label": "Comparer des proportions / taux",
+        "desc": "Conversions, A/B test.",
+        "next": "q_sp"
+      },
+      {
+        "emoji": "🔗",
+        "label": "Lien entre 2 variables qualitatives",
+        "desc": "Tableau de contingence.",
+        "next": "q_scat"
+      },
+      {
+        "emoji": "📉",
+        "label": "Corrélation entre 2 variables numériques",
+        "desc": "Force d'un lien.",
+        "next": "q_scorr"
+      },
+      {
+        "emoji": "📊",
+        "label": "Comparer deux distributions entières",
+        "desc": "Toute la forme.",
+        "next": "q_sdist"
+      },
+      {
+        "emoji": "🎲",
+        "label": "Adéquation à une distribution attendue",
+        "desc": "Observé vs théorique.",
+        "next": "q_sgof"
+      },
+      {
+        "emoji": "🔬",
+        "label": "Vérifier une condition d'un test",
+        "desc": "Normalité, variances.",
+        "next": "q_scond"
+      },
+      {
+        "emoji": "🔎",
+        "label": "Post-hoc après une ANOVA",
+        "desc": "Quelles paires diffèrent ?",
+        "next": "r_tukey"
+      }
+    ]
+  },
+  "q_sm": {
+    "type": "q",
+    "step": "Comparer des moyennes",
+    "prompt": "Quelle est la structure de vos données ?",
+    "options": [
+      {
+        "emoji": "🎯",
+        "label": "1 échantillon vs une valeur de référence",
+        "desc": "Comparer à une cible.",
+        "next": "q_sm1"
+      },
+      {
+        "emoji": "✌️",
+        "label": "2 groupes indépendants",
+        "desc": "Deux échantillons distincts.",
+        "next": "q_sm2i"
+      },
+      {
+        "emoji": "🔁",
+        "label": "2 groupes appariés",
+        "desc": "Mêmes sujets, avant/après.",
+        "next": "q_sm2p"
+      },
+      {
+        "emoji": "3️⃣",
+        "label": "3+ groupes indépendants (un facteur)",
+        "desc": "Plusieurs groupes.",
+        "next": "q_sm3i"
+      },
+      {
+        "emoji": "🔄",
+        "label": "3+ conditions, mêmes sujets",
+        "desc": "Mesures répétées.",
+        "next": "q_sm3p"
+      },
+      {
+        "emoji": "🧫",
+        "label": "Deux facteurs (et interaction)",
+        "desc": "Ex. dose × sexe.",
+        "next": "r_anova2"
+      }
+    ]
+  },
+  "q_sm1": {
+    "type": "q",
+    "step": "1 échantillon",
+    "prompt": "Les données sont-elles approximativement normales ?",
+    "options": [
+      {
+        "emoji": "🔔",
+        "label": "Oui, ~normales",
+        "desc": "Cloche symétrique.",
+        "next": "r_t1"
+      },
+      {
+        "emoji": "〰️",
+        "label": "Non / incertain",
+        "desc": "Asymétrie, ordinal, petit n.",
+        "next": "r_w1"
+      }
+    ]
+  },
+  "q_sm2i": {
+    "type": "q",
+    "step": "2 groupes indépendants",
+    "prompt": "Les données sont-elles approximativement normales ?",
+    "options": [
+      {
+        "emoji": "🔔",
+        "label": "Oui, ~normales",
+        "desc": "Dans chaque groupe.",
+        "next": "r_t2i"
+      },
+      {
+        "emoji": "〰️",
+        "label": "Non / incertain",
+        "desc": "Asymétrie, ordinal.",
+        "next": "r_mw"
+      }
+    ]
+  },
+  "q_sm2p": {
+    "type": "q",
+    "step": "2 groupes appariés",
+    "prompt": "Les DIFFÉRENCES (après − avant) sont-elles ~normales ?",
+    "options": [
+      {
+        "emoji": "🔔",
+        "label": "Oui, ~normales",
+        "desc": "Différences symétriques.",
+        "next": "r_t2p"
+      },
+      {
+        "emoji": "〰️",
+        "label": "Non / incertain",
+        "desc": "Asymétrie, ordinal.",
+        "next": "r_wp"
+      }
+    ]
+  },
+  "q_sm3i": {
+    "type": "q",
+    "step": "3+ groupes indépendants",
+    "prompt": "Normalité (par groupe) et variances comparables ?",
+    "options": [
+      {
+        "emoji": "🔔",
+        "label": "Oui",
+        "desc": "Normales, variances proches.",
+        "next": "r_anova"
+      },
+      {
+        "emoji": "〰️",
+        "label": "Non / incertain",
+        "desc": "Asymétrie, variances inégales.",
+        "next": "r_kw"
+      }
+    ]
+  },
+  "q_sm3p": {
+    "type": "q",
+    "step": "3+ conditions appariées",
+    "prompt": "Les données sont-elles approximativement normales ?",
+    "options": [
+      {
+        "emoji": "🔔",
+        "label": "Oui, ~normales",
+        "desc": "Sur chaque condition.",
+        "next": "r_rma"
+      },
+      {
+        "emoji": "〰️",
+        "label": "Non / incertain",
+        "desc": "Asymétrie, ordinal.",
+        "next": "r_fried"
+      }
+    ]
+  },
+  "r_t1": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Une moyenne vs une valeur de référence, données ~normales : le test t à un échantillon.",
+    "candidates": [
+      "ttest_1samp"
+    ]
+  },
+  "r_w1": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Une médiane/position vs une valeur de référence sans hypothèse de normalité : le Wilcoxon à un échantillon.",
+    "candidates": [
+      "wilcoxon_1samp"
+    ]
+  },
+  "r_t2i": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Deux groupes indépendants ~normaux : le test t (de Welch, robuste à l'inégalité des variances).",
+    "candidates": [
+      "ttest_ind"
+    ]
+  },
+  "r_mw": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Deux groupes indépendants non normaux : le test de Mann-Whitney (sur les rangs).",
+    "candidates": [
+      "mannwhitney"
+    ]
+  },
+  "r_t2p": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Deux mesures appariées, différences ~normales : le test t apparié.",
+    "candidates": [
+      "ttest_paired"
+    ]
+  },
+  "r_wp": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Deux mesures appariées, différences non normales : le test de Wilcoxon signé.",
+    "candidates": [
+      "wilcoxon"
+    ]
+  },
+  "r_anova": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "3 groupes indépendants ou plus, normaux et de variances comparables : l'ANOVA à un facteur.",
+    "candidates": [
+      "anova"
+    ]
+  },
+  "r_kw": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "3 groupes indépendants ou plus, non normaux : le test de Kruskal-Wallis.",
+    "candidates": [
+      "kruskal"
+    ]
+  },
+  "r_rma": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Mêmes sujets sous 3 conditions ou plus, données ~normales : l'ANOVA à mesures répétées.",
+    "candidates": [
+      "rm_anova"
+    ]
+  },
+  "r_fried": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Mêmes sujets sous 3 conditions ou plus, non normales : le test de Friedman.",
+    "candidates": [
+      "friedman"
+    ]
+  },
+  "r_anova2": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Deux facteurs et leur interaction sur une variable continue : l'ANOVA à deux facteurs.",
+    "candidates": [
+      "anova2"
+    ]
+  },
+  "r_tukey": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Après une ANOVA significative, localiser quelles paires diffèrent : le test de Tukey (HSD).",
+    "candidates": [
+      "tukey"
+    ]
+  },
+  "q_sp": {
+    "type": "q",
+    "step": "Comparer des proportions",
+    "prompt": "Quelle est la structure ?",
+    "options": [
+      {
+        "emoji": "1️⃣",
+        "label": "1 proportion vs une valeur attendue",
+        "desc": "Un taux vs une cible.",
+        "next": "q_sp1"
+      },
+      {
+        "emoji": "🅰️",
+        "label": "2 proportions indépendantes (A/B)",
+        "desc": "Variante A vs B.",
+        "next": "q_sp2"
+      },
+      {
+        "emoji": "🔁",
+        "label": "2 proportions appariées",
+        "desc": "Mêmes sujets, avant/après.",
+        "next": "r_mcnemar"
+      }
+    ]
+  },
+  "q_sp1": {
+    "type": "q",
+    "step": "1 proportion",
+    "prompt": "L'effectif est-il grand ?",
+    "options": [
+      {
+        "emoji": "📈",
+        "label": "Grand effectif",
+        "desc": "n·p et n·(1−p) ≥ 5.",
+        "next": "r_pz1"
+      },
+      {
+        "emoji": "🔬",
+        "label": "Petit effectif",
+        "desc": "Peu d'observations.",
+        "next": "r_binom"
+      }
+    ]
+  },
+  "q_sp2": {
+    "type": "q",
+    "step": "2 proportions (A/B)",
+    "prompt": "Les effectifs sont-ils suffisants ?",
+    "options": [
+      {
+        "emoji": "📈",
+        "label": "Effectifs suffisants",
+        "desc": "Attendus ≥ 5.",
+        "next": "r_pz2"
+      },
+      {
+        "emoji": "🔬",
+        "label": "Effectifs faibles",
+        "desc": "Quelques cas.",
+        "next": "r_fisher2"
+      }
+    ]
+  },
+  "r_pz1": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Une proportion vs une valeur attendue, grand effectif : le test z de proportions (1 échantillon).",
+    "candidates": [
+      "prop_ztest"
+    ]
+  },
+  "r_binom": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Une proportion sur petit effectif : le test binomial exact.",
+    "candidates": [
+      "binomial"
+    ]
+  },
+  "r_pz2": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Deux taux indépendants, effectifs suffisants : le test z de proportions (2 échantillons).",
+    "candidates": [
+      "prop_ztest"
+    ]
+  },
+  "r_fisher2": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Deux taux indépendants, effectifs faibles : le test exact de Fisher.",
+    "candidates": [
+      "fisher"
+    ]
+  },
+  "r_mcnemar": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Deux proportions appariées (mêmes sujets, avant/après binaire) : le test de McNemar.",
+    "candidates": [
+      "mcnemar"
+    ]
+  },
+  "q_scat": {
+    "type": "q",
+    "step": "Lien qualitatif",
+    "prompt": "Les effectifs attendus sont-ils suffisants (≥ 5) ?",
+    "options": [
+      {
+        "emoji": "📈",
+        "label": "Oui, suffisants",
+        "desc": "Grand tableau.",
+        "next": "r_chi2"
+      },
+      {
+        "emoji": "🔬",
+        "label": "Non, faibles",
+        "desc": "Petit 2×2.",
+        "next": "r_fisherc"
+      }
+    ]
+  },
+  "r_chi2": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Lien entre deux variables qualitatives, effectifs suffisants : le Khi-deux d'indépendance.",
+    "candidates": [
+      "chi2"
+    ]
+  },
+  "r_fisherc": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Lien entre deux variables qualitatives, effectifs faibles : le test exact de Fisher.",
+    "candidates": [
+      "fisher"
+    ]
+  },
+  "q_scorr": {
+    "type": "q",
+    "step": "Corrélation",
+    "prompt": "Quelle est la forme de la relation ?",
+    "options": [
+      {
+        "emoji": "📈",
+        "label": "Linéaire (données ~normales)",
+        "desc": "Nuage aligné.",
+        "next": "r_pearson"
+      },
+      {
+        "emoji": "➰",
+        "label": "Monotone (rangs, outliers)",
+        "desc": "Croissante non linéaire.",
+        "next": "r_spearman"
+      },
+      {
+        "emoji": "🔬",
+        "label": "Petit échantillon / ex-æquo",
+        "desc": "Rangs, nombreux ex-æquo.",
+        "next": "r_kendall"
+      }
+    ]
+  },
+  "r_pearson": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Relation linéaire sur données ~normales : la corrélation de Pearson.",
+    "candidates": [
+      "pearson"
+    ]
+  },
+  "r_spearman": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Relation monotone, robuste aux outliers : la corrélation de Spearman (rangs).",
+    "candidates": [
+      "spearman"
+    ]
+  },
+  "r_kendall": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Petit échantillon ou nombreux ex-æquo : la corrélation de Kendall (tau).",
+    "candidates": [
+      "kendall"
+    ]
+  },
+  "q_sdist": {
+    "type": "q",
+    "step": "Deux distributions",
+    "prompt": "Où attendez-vous surtout l'écart ?",
+    "options": [
+      {
+        "emoji": "🎯",
+        "label": "Au centre / forme globale",
+        "desc": "Décalage général.",
+        "next": "r_ks"
+      },
+      {
+        "emoji": "↔️",
+        "label": "Dans les queues",
+        "desc": "Valeurs extrêmes.",
+        "next": "r_ad"
+      }
+    ]
+  },
+  "r_ks": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Comparer deux distributions, écart surtout central : le test de Kolmogorov-Smirnov (2 échantillons).",
+    "candidates": [
+      "ks_test"
+    ]
+  },
+  "r_ad": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Comparer deux distributions, écart surtout dans les queues : le test d'Anderson-Darling.",
+    "candidates": [
+      "anderson"
+    ]
+  },
+  "q_sgof": {
+    "type": "q",
+    "step": "Adéquation",
+    "prompt": "Quel est le type de variable ?",
+    "options": [
+      {
+        "emoji": "🔤",
+        "label": "Catégorielle",
+        "desc": "Répartition par classes.",
+        "next": "r_gofchi2"
+      },
+      {
+        "emoji": "📈",
+        "label": "Continue",
+        "desc": "vs une loi théorique.",
+        "next": "r_ksgof"
+      }
+    ]
+  },
+  "r_gofchi2": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Adéquation d'une répartition catégorielle à une distribution attendue : le Khi-deux d'adéquation.",
+    "candidates": [
+      "gof_chi2"
+    ]
+  },
+  "r_ksgof": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Adéquation d'une variable continue à une loi théorique : le test de Kolmogorov-Smirnov (1 échantillon).",
+    "candidates": [
+      "ks_test"
+    ]
+  },
+  "q_scond": {
+    "type": "q",
+    "step": "Conditions d'un test",
+    "prompt": "Quelle condition voulez-vous vérifier ?",
+    "options": [
+      {
+        "emoji": "🔔",
+        "label": "Normalité",
+        "desc": "Suit une loi normale ?",
+        "next": "r_shapiro"
+      },
+      {
+        "emoji": "↔️",
+        "label": "Égalité des variances",
+        "desc": "Mêmes variances ?",
+        "next": "q_svar"
+      }
+    ]
+  },
+  "r_shapiro": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Vérifier la normalité : le test de Shapiro-Wilk, à compléter par un QQ-plot.",
+    "candidates": [
+      "shapiro"
+    ]
+  },
+  "q_svar": {
+    "type": "q",
+    "step": "Égalité des variances",
+    "prompt": "Les données sont-elles ~normales ?",
+    "options": [
+      {
+        "emoji": "🔔",
+        "label": "Oui, ~normales",
+        "desc": "Bartlett est plus puissant.",
+        "next": "r_bartlett"
+      },
+      {
+        "emoji": "〰️",
+        "label": "Non / incertain",
+        "desc": "Levene est robuste.",
+        "next": "r_levene"
+      }
+    ]
+  },
+  "r_bartlett": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Égalité des variances quand les données sont normales : le test de Bartlett.",
+    "candidates": [
+      "bartlett"
+    ]
+  },
+  "r_levene": {
+    "type": "r",
+    "prompt": "Le test recommandé",
+    "intro": "Égalité des variances sans hypothèse de normalité : le test de Levene (robuste).",
+    "candidates": [
+      "levene"
+    ]
+  },
+  "q_ts": {
+    "type": "q",
+    "step": "Série temporelle",
+    "prompt": "Quel est votre objectif ?",
+    "hint": "Prévoir le futur, ou comprendre la structure de la série ?",
+    "options": [
+      {
+        "emoji": "🔮",
+        "label": "Prévoir les valeurs futures",
+        "desc": "Forecasting.",
+        "next": "r_ts_fore"
+      },
+      {
+        "emoji": "🔎",
+        "label": "Comprendre tendance & saisonnalité",
+        "desc": "Analyser la structure.",
+        "next": "r_ts_decomp"
+      }
+    ]
+  },
+  "r_ts_fore": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Le boosting sur features de lag est souvent le plus performant, surtout avec des variables explicatives. Le lissage exponentiel (Holt-Winters), Prophet et ARIMA restent d'excellents classiques.",
+    "candidates": [
+      "gbm_ts",
+      "ets",
+      "prophet",
+      "arima"
+    ]
+  },
+  "r_ts_decomp": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Avant de prévoir, la décomposition STL sépare tendance, saisonnalité et résidu pour comprendre votre série.",
+    "candidates": [
+      "stl",
+      "arima"
+    ]
+  },
+  "q_anom": {
+    "type": "q",
+    "step": "Détection d'anomalies",
+    "prompt": "Comment abordez-vous la détection ?",
+    "hint": "Une seule variable, ou plusieurs à la fois ?",
+    "options": [
+      {
+        "emoji": "📏",
+        "label": "Une seule variable (simple)",
+        "desc": "Approche statistique directe.",
+        "next": "r_anom_uni"
+      },
+      {
+        "emoji": "🧭",
+        "label": "Plusieurs variables, sans étiquettes",
+        "desc": "Détection multivariée.",
+        "next": "r_anom_multi"
+      }
+    ]
+  },
+  "r_anom_uni": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Pour une seule variable, la méthode Z-score / IQR est simple, transparente et efficace comme premier filtre.",
+    "candidates": [
+      "zscore_iqr",
+      "isoforest"
+    ]
+  },
+  "r_anom_multi": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "En multivarié sans étiquettes, l'Isolation Forest est un excellent défaut. Le LOF capte les anomalies locales ; One-Class SVM, DBSCAN et l'autoencodeur (erreur de reconstruction) complètent la boîte à outils.",
+    "candidates": [
+      "isoforest",
+      "lof",
+      "ocsvm",
+      "dbscan",
+      "autoencoder"
+    ]
+  },
+  "r_reg_interval": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Pour prédire un intervalle plutôt qu'une valeur : la régression quantile (un modèle par borne) est simple et robuste ; le processus gaussien donne une incertitude calibrée sur petit jeu.",
+    "candidates": [
+      "quantile",
+      "gpr"
+    ]
+  },
+  "q_surv": {
+    "type": "q",
+    "step": "Analyse de survie",
+    "prompt": "Que voulez-vous faire ?",
+    "hint": "Analyse de durées jusqu'à un événement, avec données censurées.",
+    "options": [
+      {
+        "emoji": "📉",
+        "label": "Estimer / visualiser la survie",
+        "desc": "Courbe de survie dans le temps.",
+        "next": "r_surv_est"
+      },
+      {
+        "emoji": "⚖️",
+        "label": "Comparer la survie entre groupes",
+        "desc": "Traitement A vs B.",
+        "next": "r_surv_cmp"
+      },
+      {
+        "emoji": "🧮",
+        "label": "Modéliser l'effet de variables",
+        "desc": "Facteurs de risque.",
+        "next": "r_surv_model"
+      }
+    ]
+  },
+  "r_surv_est": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "L'estimateur de Kaplan-Meier trace la probabilité de survie dans le temps en gérant la censure.",
+    "candidates": [
+      "kaplan"
+    ]
+  },
+  "r_surv_cmp": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Le test du log-rank compare les courbes de survie de deux groupes ; visualisez-les avec Kaplan-Meier.",
+    "candidates": [
+      "logrank",
+      "kaplan"
+    ]
+  },
+  "r_surv_model": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "Le modèle de Cox (risques proportionnels) quantifie l'effet de chaque variable sur le risque d'événement (hazard ratios).",
+    "candidates": [
+      "coxph"
+    ]
+  },
+  "q_other": {
+    "type": "q",
+    "step": "Recommandation & associations",
+    "prompt": "Quel est votre objectif ?",
+    "hint": "Suggérer des items, ou trouver des règles dans des transactions.",
+    "options": [
+      {
+        "emoji": "🎁",
+        "label": "Recommander des items",
+        "desc": "Filtrage collaboratif.",
+        "next": "r_reco"
+      },
+      {
+        "emoji": "🛒",
+        "label": "Règles d'association",
+        "desc": "Analyse de panier.",
+        "next": "r_assoc"
+      }
+    ]
+  },
+  "r_reco": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "La factorisation matricielle (SVD) apprend des profils latents d'utilisateurs et d'items pour prédire les notes manquantes.",
+    "candidates": [
+      "matrixfact"
+    ]
+  },
+  "r_assoc": {
+    "type": "r",
+    "prompt": "Vos candidats",
+    "intro": "L'algorithme Apriori extrait des règles « si A alors B » fréquentes dans des paniers de transactions.",
+    "candidates": [
+      "apriori"
+    ]
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "ml": [
+    {
+      "ic": "🔎",
+      "t": "Explorer avant de modéliser (EDA)",
+      "items": [
+        "Inspectez les <b>types</b>, distributions, valeurs manquantes, doublons et la cardinalité des variables catégorielles.",
+        "Regardez la relation de chaque variable avec la <b>cible</b>, et les corrélations entre variables.",
+        "Ne transformez jamais une donnée que vous n'avez pas d'abord regardée."
+      ]
+    },
+    {
+      "ic": "🚧",
+      "t": "Découper AVANT tout — la règle anti-fuite n°1",
+      "items": [
+        "Séparez <b>train / validation / test</b> dès le départ, avant toute transformation.",
+        "Ajustez (fit) scaler, imputer et encodeur sur le <b>train seul</b> — encapsulez tout dans un Pipeline scikit-learn.",
+        "Choisissez la validation croisée adaptée : <b>stratifiée</b> (classes), <b>groupée</b> (entités répétées), <b>temporelle</b> (séries)."
+      ]
+    },
+    {
+      "ic": "🧩",
+      "t": "Valeurs manquantes",
+      "items": [
+        "Cherchez le mécanisme du manque (au hasard ou non) : il oriente la stratégie.",
+        "Imputez <b>dans le pipeline</b> (médiane / mode, ou modèle) ; ajoutez parfois un indicateur binaire « était manquant ».",
+        "N'imputez jamais avec une statistique calculée sur l'ensemble du jeu (fuite)."
+      ]
+    },
+    {
+      "ic": "🔤",
+      "t": "Encodage catégoriel",
+      "items": [
+        "<b>One-hot</b> (faible cardinalité), <b>ordinal</b> (ordre réel), <b>target / frequency</b> (haute cardinalité, recalculé DANS chaque fold).",
+        "Prévoyez le cas des catégories inédites au test (handle_unknown)."
+      ]
+    },
+    {
+      "ic": "📏",
+      "t": "Mise à l'échelle (scaling)",
+      "items": [
+        "<b>Requis</b> pour les modèles à distance ou à gradient : kNN, SVM, régression (logistique / régularisée), réseaux, PCA, k-means.",
+        "<b>Inutile</b> pour les arbres, forêts et gradient boosting."
+      ]
+    },
+    {
+      "ic": "🛠️",
+      "t": "Feature engineering & sélection",
+      "items": [
+        "Créez des variables métier : dates décomposées, ratios, agrégations par groupe, interactions.",
+        "Sélectionnez par importance de permutation, corrélation, ou pénalité L1 — <b>toujours évalué en validation croisée</b>, jamais sur le test.",
+        "Une sélection faite sur tout le jeu (test inclus) est une fuite : intégrez-la au pipeline."
+      ]
+    },
+    {
+      "ic": "⚖️",
+      "t": "Cible & déséquilibre",
+      "items": [
+        "Classes rares : <b>class_weight</b> / scale_pos_weight, ou rééchantillonnage (SMOTE) appliqué UNIQUEMENT au train.",
+        "Choisissez la métrique en conséquence (<b>rappel, F1, PR-AUC</b>) — jamais l'accuracy seule.",
+        "Cible très asymétrique en régression : envisagez une transformation log."
+      ]
+    },
+    {
+      "ic": "✅",
+      "t": "Valider honnêtement",
+      "items": [
+        "Construisez une CV qui reflète le vrai test ; fixez une graine (random_state) pour la reproductibilité.",
+        "Comparez toujours à une <b>baseline</b> simple ; analysez les erreurs pour trouver de nouvelles features.",
+        "Ne réglez jamais les hyperparamètres sur le jeu de test (data snooping)."
+      ]
+    }
+  ],
+  "stats": [
+    {
+      "ic": "🎯",
+      "t": "Poser le cadre avant de voir les données",
+      "items": [
+        "Formulez <b>H0 et H1</b>, et fixez le seuil <b>α</b> (souvent 0,05) AVANT l'analyse.",
+        "Décidez du caractère uni- ou bilatéral selon votre hypothèse."
+      ]
+    },
+    {
+      "ic": "🔬",
+      "t": "Vérifier les hypothèses du test",
+      "items": [
+        "<b>Normalité</b> : QQ-plot + test de Shapiro-Wilk (surtout sur petits échantillons).",
+        "<b>Égalité des variances</b> : test de Levene (sinon, versions de Welch).",
+        "<b>Indépendance</b> des observations : cruciale — sinon, test apparié / à mesures répétées."
+      ]
+    },
+    {
+      "ic": "📐",
+      "t": "Ne pas s'arrêter à la p-value",
+      "items": [
+        "Rapportez la <b>taille d'effet</b> (Cohen's d, r, η²) : elle dit l'AMPLEUR, pas juste l'existence.",
+        "Donnez un <b>intervalle de confiance</b>, plus informatif qu'un simple « significatif ou non »."
+      ]
+    },
+    {
+      "ic": "🧮",
+      "t": "Tests multiples & puissance",
+      "items": [
+        "Enchaîner les comparaisons gonfle les faux positifs : <b>corrigez</b> (Bonferroni, Holm, ou FDR).",
+        "Une p supérieure à 0,05 sur petit échantillon n'est pas une preuve d'absence d'effet : pensez <b>puissance</b> et taille d'échantillon en amont."
+      ]
+    },
+    {
+      "ic": "🧭",
+      "t": "Interpréter avec honnêteté",
+      "items": [
+        "Significatif ≠ important en pratique ; <b>corrélation ≠ causalité</b> (variable de confusion possible).",
+        "Ne testez pas des hypothèses inventées après avoir vu les données (p-hacking)."
+      ]
+    }
+  ]
+}

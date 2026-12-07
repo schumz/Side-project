@@ -1,0 +1,1320 @@
+{
+  "linreg": {
+    "name": "Régression linéaire (OLS)",
+    "fam": "Modèle linéaire",
+    "prefer": "La baseline interprétable par excellence : lisez directement l'effet de chaque variable via ses coefficients.",
+    "code": "import statsmodels.api as sm\n\nX_ = sm.add_constant(X_train)        # ajoute l'ordonnée à l'origine\nmodel = sm.OLS(y_train, X_).fit()\nprint(model.summary())               # coefficients, p-values, R²\npred = model.predict(sm.add_constant(X_test))",
+    "steps": [
+      "Séparez train / test AVANT toute transformation.",
+      "Imputez les valeurs manquantes (médiane pour le numérique).",
+      "Encodez les variables catégorielles en one-hot.",
+      "Vérifiez les hypothèses : linéarité, résidus ~normaux, pas de forte multicolinéarité.",
+      "Traitez ou gardez les outliers en connaissance de cause (OLS y est sensible)."
+    ],
+    "watch": [
+      "Les variables très corrélées entre elles (multicolinéarité) rendent les coefficients instables.",
+      "Un seul outil extrême peut tirer toute la droite : inspectez les résidus.",
+      "Ne sur-interprétez pas la causalité : un coefficient significatif reste une corrélation."
+    ]
+  },
+  "linreg_reg": {
+    "name": "Régression régularisée (Ridge / Lasso / ElasticNet)",
+    "fam": "Modèle linéaire",
+    "prefer": "Beaucoup de variables ou de la colinéarité ? Ridge stabilise, Lasso sélectionne (met des coefficients à 0), ElasticNet combine les deux.",
+    "code": "from sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import RidgeCV   # ou LassoCV, ElasticNetCV\n\nmodel = make_pipeline(\n    StandardScaler(),                # scaling INDISPENSABLE ici\n    RidgeCV(alphas=[0.1, 1.0, 10.0]) # alpha réglé par validation croisée\n)\nmodel.fit(X_train, y_train)\npred = model.predict(X_test)",
+    "steps": [
+      "Split train / test d'abord.",
+      "Imputez les valeurs manquantes.",
+      "Encodez le catégoriel (one-hot).",
+      "SCALEZ les features : la régularisation compare les coefficients, l'échelle est cruciale.",
+      "Réglez alpha par validation croisée (RidgeCV/LassoCV le font pour vous)."
+    ],
+    "watch": [
+      "Oublier le scaling fausse complètement la pénalité.",
+      "Lasso peut éliminer arbitrairement l'une de deux variables corrélées : ne lisez pas ça comme 'inutile'.",
+      "Mettez le scaler DANS le pipeline pour qu'il s'ajuste sur chaque fold, sans fuite."
+    ]
+  },
+  "gbm": {
+    "name": "Gradient Boosting (LightGBM / XGBoost)",
+    "fam": "Ensemble · Boosting",
+    "prefer": "Le choix par défaut sur données tabulaires : capte non-linéarités et interactions, très performant, peu sensible à l'échelle.",
+    "code": "import lightgbm as lgb\n\nmodel = lgb.LGBMClassifier(          # ou LGBMRegressor\n    n_estimators=2000, learning_rate=0.03,\n    num_leaves=31, subsample=0.8, colsample_bytree=0.8)\n\nmodel.fit(X_train, y_train,\n          eval_set=[(X_val, y_val)],\n          callbacks=[lgb.early_stopping(100)])  # arrête au bon moment",
+    "steps": [
+      "Split train / validation / test.",
+      "Valeurs manquantes : LightGBM/XGBoost les gèrent nativement, imputation optionnelle.",
+      "Catégoriel : convertissez en type 'category' (LightGBM) ou en entiers ; le one-hot n'est PAS requis.",
+      "Scaling : INUTILE (modèle à base d'arbres).",
+      "Feature engineering : interactions, agrégations, ratios font souvent la différence.",
+      "Réglez n_estimators via early stopping, puis learning_rate / num_leaves en CV stratifiée."
+    ],
+    "watch": [
+      "Sans early stopping, il sur-apprend en empilant trop d'arbres.",
+      "Target/mean encoding = risque de fuite : recalculez-le DANS chaque fold.",
+      "Classes déséquilibrées : ajustez scale_pos_weight / class_weight et choisissez la bonne métrique."
+    ]
+  },
+  "rf": {
+    "name": "Random Forest",
+    "fam": "Ensemble · Bagging",
+    "prefer": "Baseline robuste qui marche presque sans réglage. Parfait pour un premier résultat fiable avant d'optimiser un boosting.",
+    "code": "from sklearn.ensemble import RandomForestClassifier\n\nmodel = RandomForestClassifier(\n    n_estimators=500, max_depth=None,\n    min_samples_leaf=2, n_jobs=-1, random_state=42)\nmodel.fit(X_train, y_train)\n\nimport pandas as pd\nimportances = pd.Series(model.feature_importances_, index=X.columns)",
+    "steps": [
+      "Split train / test.",
+      "Imputez les valeurs manquantes (sklearn ne les accepte pas nativement).",
+      "Encodez le catégoriel (ordinal ou one-hot).",
+      "Scaling inutile (arbres).",
+      "Comparez son score à celui du boosting pour juger le gain réel."
+    ],
+    "watch": [
+      "L'importance des variables par défaut est biaisée vers la haute cardinalité : préférez l'importance par permutation.",
+      "Moins fin qu'un gradient boosting bien réglé.",
+      "Peut consommer beaucoup de mémoire avec de très gros n_estimators."
+    ]
+  },
+  "catboost": {
+    "name": "CatBoost",
+    "fam": "Ensemble · Boosting",
+    "prefer": "Le boosting à choisir quand vous avez beaucoup de variables catégorielles : il les gère nativement, proprement, sans fuite.",
+    "code": "from catboost import CatBoostClassifier\n\nmodel = CatBoostClassifier(\n    iterations=2000, learning_rate=0.03, depth=6,\n    cat_features=cat_cols,           # gère le catégoriel tout seul\n    eval_metric=\"AUC\", verbose=200)\n\nmodel.fit(X_train, y_train, eval_set=(X_val, y_val),\n          early_stopping_rounds=100)",
+    "steps": [
+      "Split train / validation / test.",
+      "Passez la LISTE des colonnes catégorielles à cat_features (pas besoin d'encoder).",
+      "Valeurs manquantes gérées nativement.",
+      "Scaling inutile.",
+      "Early stopping sur l'eval_set pour fixer le nombre d'itérations."
+    ],
+    "watch": [
+      "Plus lent que LightGBM sur de très gros volumes.",
+      "Vérifiez que cat_features pointe les bonnes colonnes, sinon elles sont traitées comme numériques.",
+      "Comme tout boosting : surveillez le sur-apprentissage."
+    ]
+  },
+  "logreg": {
+    "name": "Régression logistique",
+    "fam": "Modèle linéaire",
+    "prefer": "La baseline de classification : interprétable, rapide, et fournit des probabilités bien calibrées.",
+    "code": "from sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.linear_model import LogisticRegression\n\nmodel = make_pipeline(\n    StandardScaler(),\n    LogisticRegression(C=1.0, class_weight=\"balanced\", max_iter=1000))\nmodel.fit(X_train, y_train)\nproba = model.predict_proba(X_test)[:, 1]",
+    "steps": [
+      "Split train / test.",
+      "Imputez les valeurs manquantes.",
+      "Encodez le catégoriel (one-hot).",
+      "SCALEZ les features (frontière linéaire sensible à l'échelle).",
+      "Sur classes déséquilibrées : class_weight='balanced' et choisissez la métrique adaptée."
+    ],
+    "watch": [
+      "Ne capte que des frontières linéaires : sous-performe sur des relations complexes.",
+      "Le scaling est nécessaire pour une convergence et une régularisation correctes.",
+      "Le seuil 0.5 par défaut n'est pas toujours optimal : ajustez-le selon le coût des erreurs."
+    ]
+  },
+  "dtree": {
+    "name": "Arbre de décision",
+    "fam": "Arbre",
+    "prefer": "Quand l'explicabilité totale prime : chaque décision se lit comme une suite de règles 'si… alors…'.",
+    "code": "from sklearn.tree import DecisionTreeClassifier, plot_tree\nimport matplotlib.pyplot as plt\n\nmodel = DecisionTreeClassifier(max_depth=4, min_samples_leaf=20)\nmodel.fit(X_train, y_train)\n\nplt.figure(figsize=(16, 8))\nplot_tree(model, feature_names=X.columns, filled=True)  # arbre lisible",
+    "steps": [
+      "Split train / test.",
+      "Imputez les valeurs manquantes.",
+      "Encodez le catégoriel.",
+      "Scaling inutile.",
+      "Limitez la profondeur (max_depth) et les feuilles (min_samples_leaf) pour éviter le sur-apprentissage."
+    ],
+    "watch": [
+      "Un arbre seul sur-apprend très vite : bridez sa complexité.",
+      "Instable : un petit changement de données peut modifier tout l'arbre.",
+      "Pour la performance, préférez une forêt ou un boosting."
+    ]
+  },
+  "svm": {
+    "name": "SVM (à noyau)",
+    "fam": "Marge maximale",
+    "prefer": "Petit ou moyen jeu de données avec une frontière nette et non linéaire : le noyau RBF excelle.",
+    "code": "from sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import SVC\n\nmodel = make_pipeline(\n    StandardScaler(),                # scaling OBLIGATOIRE\n    SVC(kernel=\"rbf\", C=1.0, gamma=\"scale\", probability=True))\nmodel.fit(X_train, y_train)",
+    "steps": [
+      "Split train / test.",
+      "Imputez les valeurs manquantes.",
+      "Encodez le catégoriel.",
+      "SCALEZ impérativement (le SVM raisonne en distances).",
+      "Réglez C (régularisation) et gamma par validation croisée."
+    ],
+    "watch": [
+      "Passe mal à l'échelle : évitez-le au-delà de ~100k lignes.",
+      "Le scaling est non négociable, sinon le modèle est inutilisable.",
+      "probability=True ralentit l'entraînement (calibration interne)."
+    ]
+  },
+  "knn": {
+    "name": "k plus proches voisins",
+    "fam": "Basé distance",
+    "prefer": "Simple et intuitif : classe un point selon ses voisins. Bon sur de petits jeux aux frontières irrégulières.",
+    "code": "from sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.neighbors import KNeighborsClassifier\n\nmodel = make_pipeline(\n    StandardScaler(),                # distances -> scaling obligatoire\n    KNeighborsClassifier(n_neighbors=15, weights=\"distance\"))\nmodel.fit(X_train, y_train)",
+    "steps": [
+      "Split train / test.",
+      "Imputez les valeurs manquantes.",
+      "Encodez le catégoriel.",
+      "SCALEZ (tout repose sur les distances).",
+      "Choisissez k par validation croisée (petit k = bruité, grand k = lisse)."
+    ],
+    "watch": [
+      "Lent en prédiction sur de gros volumes (compare à tous les points).",
+      "Souffre de la 'malédiction de la dimension' : mauvais en haute dimension.",
+      "Sans scaling, la variable de plus grande amplitude domine tout."
+    ]
+  },
+  "tfidf_logreg": {
+    "name": "TF-IDF + Régression logistique",
+    "fam": "NLP · Baseline",
+    "prefer": "La baseline texte imbattable en simplicité : rapide, solide, souvent difficile à battre sur de la classification de texte.",
+    "code": "from sklearn.pipeline import make_pipeline\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import LogisticRegression\n\nmodel = make_pipeline(\n    TfidfVectorizer(ngram_range=(1,2), min_df=5),\n    LogisticRegression(max_iter=1000))\nmodel.fit(text_train, y_train)",
+    "steps": [
+      "Split AVANT de vectoriser (le TfidfVectorizer s'ajuste sur le train seul).",
+      "Nettoyage léger : minuscules, ponctuation, éventuellement stop-words.",
+      "Choisissez ngram_range (1,2) pour capter les paires de mots.",
+      "min_df filtre les mots trop rares (bruit).",
+      "Tout dans un pipeline pour éviter la fuite de vocabulaire."
+    ],
+    "watch": [
+      "Ajuster le vectoriseur sur tout le corpus (train+test) = fuite.",
+      "Ignore l'ordre et le sens profond des mots (sac de mots).",
+      "Vocabulaire énorme = matrice creuse très large : gardez min_df raisonnable."
+    ]
+  },
+  "tfidf_ridge": {
+    "name": "TF-IDF + Ridge",
+    "fam": "NLP · Régression",
+    "prefer": "Pour prédire une valeur numérique à partir de texte (note, prix, score) : baseline rapide et robuste.",
+    "code": "from sklearn.pipeline import make_pipeline\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.linear_model import Ridge\n\nmodel = make_pipeline(\n    TfidfVectorizer(ngram_range=(1,2), min_df=5),\n    Ridge(alpha=1.0))\nmodel.fit(text_train, y_train)",
+    "steps": [
+      "Split avant vectorisation.",
+      "Nettoyage léger du texte.",
+      "Réglez alpha (régularisation) par validation croisée.",
+      "Vectoriseur + modèle dans un même pipeline."
+    ],
+    "watch": [
+      "Fuite si le vectoriseur voit le test.",
+      "Perd la sémantique fine (pas de contexte).",
+      "Surveillez la dimension de la matrice creuse."
+    ]
+  },
+  "naivebayes": {
+    "name": "Naive Bayes (Multinomial)",
+    "fam": "NLP · Probabiliste",
+    "prefer": "Ultra rapide et efficace avec peu de données : une excellente première baseline pour classer du texte.",
+    "code": "from sklearn.pipeline import make_pipeline\nfrom sklearn.feature_extraction.text import TfidfVectorizer\nfrom sklearn.naive_bayes import MultinomialNB\n\nmodel = make_pipeline(TfidfVectorizer(), MultinomialNB())\nmodel.fit(text_train, y_train)",
+    "steps": [
+      "Split avant vectorisation.",
+      "Vectorisez en TF-IDF ou en comptes.",
+      "Peu d'hyperparamètres : parfait comme point de départ.",
+      "Comparez ensuite à la régression logistique."
+    ],
+    "watch": [
+      "Suppose l'indépendance des mots (fausse, mais souvent tolérable).",
+      "Moins précis qu'un modèle linéaire sur de gros corpus.",
+      "Sensible aux classes très déséquilibrées."
+    ]
+  },
+  "transformer": {
+    "name": "Transformers (BERT & co.)",
+    "fam": "Deep Learning · NLP",
+    "prefer": "Quand la finesse sémantique compte et que vous avez du volume : le fine-tuning d'un modèle pré-entraîné donne l'état de l'art.",
+    "code": "from transformers import pipeline\n\nclf = pipeline(\"sentiment-analysis\")     # modèle pré-entraîné\nprint(clf(\"Ce produit est vraiment génial !\"))\n\n# Fine-tuning : AutoModelForSequenceClassification + Trainer\n# (tokenizer -> Dataset -> Trainer.train())",
+    "steps": [
+      "Choisissez un modèle pré-entraîné adapté à la langue.",
+      "Tokenisez le texte avec le tokenizer du modèle.",
+      "Fine-tunez sur vos données étiquetées (petit learning rate).",
+      "Utilisez un GPU ; surveillez la validation pour l'early stopping."
+    ],
+    "watch": [
+      "Gourmand en calcul et en données étiquetées.",
+      "Un fine-tuning trop long sur peu de données sur-apprend vite.",
+      "Baseline TF-IDF d'abord : le gain ne justifie pas toujours le coût."
+    ]
+  },
+  "cnn_transfer": {
+    "name": "CNN + Transfer Learning",
+    "fam": "Deep Learning · Vision",
+    "prefer": "Pour classer des images : réutilisez un réseau pré-entraîné (ResNet, EfficientNet). Meilleur rapport effort/résultat, même avec peu d'images.",
+    "code": "import torch, torchvision as tv\n\nweights = tv.models.ResNet18_Weights.DEFAULT\nmodel = tv.models.resnet18(weights=weights)      # pré-entraîné\nfor p in model.parameters():\n    p.requires_grad = False                      # on gèle le corps\nmodel.fc = torch.nn.Linear(model.fc.in_features, n_classes)  # nouvelle tête\n# entraînez uniquement model.fc, puis dégelez progressivement",
+    "steps": [
+      "Redimensionnez / normalisez les images comme attendu par le modèle pré-entraîné.",
+      "Séparez train / val / test au niveau des images (pas de doublons entre splits).",
+      "Data augmentation (flip, crop, rotation) pour limiter le sur-apprentissage.",
+      "Entraînez la nouvelle tête, puis dégelez quelques couches (fine-tuning).",
+      "Suivez la loss de validation pour l'early stopping."
+    ],
+    "watch": [
+      "Sans augmentation, un petit jeu d'images sur-apprend très vite.",
+      "GPU quasi indispensable pour un temps raisonnable.",
+      "Attention aux fuites : mêmes images (ou quasi) dans train ET test faussent tout."
+    ]
+  },
+  "kmeans": {
+    "name": "k-means",
+    "fam": "Clustering · Centroïdes",
+    "prefer": "Quand vous connaissez (à peu près) le nombre de groupes et qu'ils sont compacts et de tailles proches.",
+    "code": "from sklearn.preprocessing import StandardScaler\nfrom sklearn.cluster import KMeans\n\nXs = StandardScaler().fit_transform(X)   # scaling indispensable\nkm = KMeans(n_clusters=4, n_init=10, random_state=42).fit(Xs)\nlabels = km.labels_\n# choisir k : méthode du coude (km.inertia_) + silhouette_score",
+    "steps": [
+      "SCALEZ les variables (k-means raisonne en distances).",
+      "Réduisez éventuellement la dimension avec une PCA au préalable.",
+      "Choisissez k : méthode du coude (inertie) croisée avec le score silhouette.",
+      "Relancez avec n_init élevé pour éviter les mauvais départs aléatoires.",
+      "Interprétez chaque cluster via les moyennes des variables."
+    ],
+    "watch": [
+      "Suppose des clusters sphériques de taille similaire : mauvais sur des formes allongées.",
+      "Sensible aux outliers et à l'initialisation.",
+      "Sans scaling, la variable de plus grande amplitude domine le regroupement."
+    ]
+  },
+  "minibatch_kmeans": {
+    "name": "MiniBatch k-means",
+    "fam": "Clustering · Centroïdes",
+    "prefer": "La version rapide de k-means pour de très gros volumes : quasi les mêmes résultats, bien plus vite.",
+    "code": "from sklearn.cluster import MiniBatchKMeans\n\nkm = MiniBatchKMeans(n_clusters=8, batch_size=1024,\n                     n_init=10, random_state=42)\nlabels = km.fit_predict(Xs)              # rapide sur des millions de lignes",
+    "steps": [
+      "SCALEZ les variables.",
+      "Choisissez k comme pour k-means (coude + silhouette sur un échantillon).",
+      "Ajustez batch_size selon la mémoire disponible.",
+      "Vérifiez la stabilité sur plusieurs exécutions."
+    ],
+    "watch": [
+      "Résultats légèrement plus bruités que k-means classique.",
+      "Mêmes limites que k-means (formes sphériques).",
+      "Un batch_size trop petit dégrade la qualité."
+    ]
+  },
+  "dbscan": {
+    "name": "DBSCAN",
+    "fam": "Clustering · Densité",
+    "prefer": "Nombre de clusters inconnu, formes arbitraires, et vous voulez isoler le bruit : DBSCAN étiquette les points isolés comme anomalies (-1).",
+    "code": "from sklearn.preprocessing import StandardScaler\nfrom sklearn.cluster import DBSCAN\n\nXs = StandardScaler().fit_transform(X)\ndb = DBSCAN(eps=0.5, min_samples=5).fit(Xs)\nlabels = db.labels_                       # -1 = bruit / anomalie",
+    "steps": [
+      "SCALEZ les variables.",
+      "Réglez eps via le graphe des k-distances (cherchez le 'coude').",
+      "min_samples ≈ 2 × nombre de dimensions comme point de départ.",
+      "Les points -1 sont le bruit : à interpréter comme anomalies éventuelles."
+    ],
+    "watch": [
+      "Très sensible à eps : un mauvais choix regroupe tout ou isole tout.",
+      "Peine quand les clusters ont des densités très différentes.",
+      "Difficile en haute dimension (les distances se ressemblent toutes)."
+    ]
+  },
+  "agglo": {
+    "name": "Clustering hiérarchique (CAH)",
+    "fam": "Clustering · Hiérarchie",
+    "prefer": "Quand vous voulez explorer plusieurs niveaux de granularité et visualiser la structure via un dendrogramme.",
+    "code": "from scipy.cluster.hierarchy import linkage, dendrogram\nfrom sklearn.cluster import AgglomerativeClustering\n\nZ = linkage(Xs, method=\"ward\")\ndendrogram(Z)                             # visualise la hiérarchie\nlabels = AgglomerativeClustering(n_clusters=4).fit_predict(Xs)",
+    "steps": [
+      "SCALEZ les variables.",
+      "Tracez le dendrogramme pour choisir le nombre de clusters (où couper).",
+      "Choisissez la méthode de liaison (ward = compacte, average, complete).",
+      "Interprétez les groupes obtenus."
+    ],
+    "watch": [
+      "Coûteux en mémoire et en temps : évitez au-delà de ~10-50k points.",
+      "Le choix de la liaison change fortement le résultat.",
+      "Pas de réaffectation : une fusion précoce ne se défait jamais."
+    ]
+  },
+  "pca": {
+    "name": "PCA (Analyse en Composantes Principales)",
+    "fam": "Réduction · Linéaire",
+    "prefer": "Pour compresser des variables corrélées et créer des features décorrélées, ou débruiter avant un autre modèle.",
+    "code": "from sklearn.preprocessing import StandardScaler\nfrom sklearn.decomposition import PCA\n\nXs = StandardScaler().fit_transform(X)   # scaling AVANT PCA\npca = PCA(n_components=0.95)              # garde 95 % de la variance\nXr = pca.fit_transform(Xs)\nprint(pca.explained_variance_ratio_)",
+    "steps": [
+      "SCALEZ impérativement avant (la PCA suit la variance).",
+      "Ajustez la PCA sur le TRAIN seul, puis transformez le test.",
+      "Choisissez le nombre de composantes via la variance expliquée cumulée.",
+      "Utilisez les composantes comme nouvelles features."
+    ],
+    "watch": [
+      "Sans scaling, la variable de plus grande amplitude capte tout.",
+      "Les composantes ne sont pas interprétables directement en termes métier.",
+      "Purement linéaire : rate les structures non linéaires (voir UMAP)."
+    ]
+  },
+  "svd": {
+    "name": "TruncatedSVD (LSA)",
+    "fam": "Réduction · Creux",
+    "prefer": "La réduction adaptée aux matrices creuses (TF-IDF de texte), là où la PCA classique ne passe pas.",
+    "code": "from sklearn.decomposition import TruncatedSVD\n\nsvd = TruncatedSVD(n_components=100, random_state=42)\nXr = svd.fit_transform(X_sparse)         # OK sur matrices creuses\nprint(svd.explained_variance_ratio_.sum())",
+    "steps": [
+      "Appliquez-la directement sur la matrice TF-IDF (pas de centrage requis).",
+      "Ajustez sur le train, transformez le test.",
+      "Choisissez n_components selon la variance conservée.",
+      "Enchaînez avec un classifieur linéaire."
+    ],
+    "watch": [
+      "Ne centrez pas la matrice creuse (ça la densifie et explose la mémoire).",
+      "Composantes peu interprétables.",
+      "Trop peu de composantes = perte d'information utile."
+    ]
+  },
+  "umap": {
+    "name": "UMAP",
+    "fam": "Réduction · Visualisation",
+    "prefer": "Pour visualiser en 2D/3D des structures non linéaires en préservant mieux la structure globale que t-SNE.",
+    "code": "import umap\n\nreducer = umap.UMAP(n_neighbors=15, min_dist=0.1, n_components=2)\nemb = reducer.fit_transform(Xs)          # pour visualiser\n# colorez les points par une variable pour interpréter",
+    "steps": [
+      "SCALEZ les variables.",
+      "Réglez n_neighbors (structure locale vs globale) et min_dist.",
+      "Projetez, puis colorez par une variable connue pour interpréter.",
+      "Fixez random_state pour la reproductibilité."
+    ],
+    "watch": [
+      "Les distances entre clusters sur le graphe ne sont pas quantitatives.",
+      "Sensible aux hyperparamètres : plusieurs réglages à comparer.",
+      "Outil de visualisation : n'en faites pas des features de production sans précaution."
+    ]
+  },
+  "tsne": {
+    "name": "t-SNE",
+    "fam": "Réduction · Visualisation",
+    "prefer": "Pour révéler visuellement des groupes locaux en 2D. À réserver strictement à l'exploration visuelle.",
+    "code": "from sklearn.manifold import TSNE\n\nemb = TSNE(n_components=2, perplexity=30, init=\"pca\",\n           random_state=42).fit_transform(Xs)\n# UNIQUEMENT pour visualiser, pas pour créer des features",
+    "steps": [
+      "SCALEZ les variables.",
+      "Réduisez d'abord avec une PCA (~50 comp.) si beaucoup de dimensions.",
+      "Testez plusieurs valeurs de perplexity (5–50).",
+      "Interprétez seulement la proximité LOCALE."
+    ],
+    "watch": [
+      "Les tailles de clusters et distances globales ne veulent rien dire.",
+      "Très lent sur de gros jeux de données.",
+      "Ne l'utilisez jamais comme feature pour un modèle."
+    ]
+  },
+  "ttest_ind": {
+    "name": "Test t de Student (indépendant / Welch)",
+    "fam": "Test · 2 groupes",
+    "kind": "test",
+    "prefer": "Comparer la MOYENNE de deux groupes indépendants (ex : conversion variante A vs B) quand les données sont ~normales.",
+    "code": "from scipy import stats\n\n# variances supposées inégales -> Welch (recommandé par défaut)\nt, p = stats.ttest_ind(groupe_A, groupe_B, equal_var=False)\nprint(f\"p-value = {p:.4f}\")\n# p < 0.05  ->  différence significative",
+    "steps": [
+      "Vérifiez la normalité de chaque groupe (Shapiro-Wilk, ou n grand via le TCL).",
+      "Vérifiez l'égalité des variances (test de Levene) — sinon gardez Welch (equal_var=False).",
+      "Assurez-vous que les observations sont indépendantes.",
+      "Fixez le seuil (α = 0.05) AVANT de regarder le résultat.",
+      "Rapportez aussi la taille d'effet (Cohen's d), pas seulement la p-value."
+    ],
+    "watch": [
+      "Une p-value ne mesure pas l'ampleur de l'effet, seulement sa significativité.",
+      "Sur petit échantillon non normal, passez au Mann-Whitney.",
+      "Multiplier les tests gonfle les faux positifs : corrigez (Bonferroni)."
+    ]
+  },
+  "mannwhitney": {
+    "name": "Test de Mann-Whitney U",
+    "fam": "Test · 2 groupes",
+    "kind": "test",
+    "prefer": "L'alternative non-paramétrique au test t : compare deux groupes indépendants sans supposer la normalité.",
+    "code": "from scipy import stats\n\nu, p = stats.mannwhitneyu(groupe_A, groupe_B,\n                          alternative=\"two-sided\")\nprint(f\"p-value = {p:.4f}\")",
+    "steps": [
+      "Confirmez que les deux échantillons sont indépendants.",
+      "Aucune hypothèse de normalité requise (basé sur les rangs).",
+      "Idéal pour des données ordinales ou des distributions asymétriques.",
+      "Fixez α avant le test."
+    ],
+    "watch": [
+      "Teste un décalage de distribution, pas exactement les moyennes.",
+      "Moins puissant que le test t quand les données SONT réellement normales.",
+      "Sensible à des formes de distribution très différentes entre groupes."
+    ]
+  },
+  "ttest_paired": {
+    "name": "Test t apparié",
+    "fam": "Test · Appariés",
+    "kind": "test",
+    "prefer": "Comparer deux mesures sur les MÊMES sujets (avant/après un traitement, même utilisateur).",
+    "code": "from scipy import stats\n\nt, p = stats.ttest_rel(avant, apres)     # mesures appariées\nprint(f\"p-value = {p:.4f}\")",
+    "steps": [
+      "Chaque valeur 'avant' correspond à une valeur 'apres' du même sujet.",
+      "Vérifiez la normalité des DIFFÉRENCES (avant - apres).",
+      "Fixez α avant le test.",
+      "Rapportez la taille d'effet."
+    ],
+    "watch": [
+      "Utiliser un test indépendant sur des données appariées perd de la puissance.",
+      "Si les différences ne sont pas normales, passez au test de Wilcoxon.",
+      "L'ordre et l'appariement des deux séries doivent être rigoureusement alignés."
+    ]
+  },
+  "wilcoxon": {
+    "name": "Test de Wilcoxon (signé)",
+    "fam": "Test · Appariés",
+    "kind": "test",
+    "prefer": "L'alternative non-paramétrique au test t apparié : mesures appariées sans hypothèse de normalité.",
+    "code": "from scipy import stats\n\nw, p = stats.wilcoxon(avant, apres)      # apparié, non-paramétrique\nprint(f\"p-value = {p:.4f}\")",
+    "steps": [
+      "Données appariées, alignées sujet par sujet.",
+      "Aucune hypothèse de normalité (basé sur les rangs des différences).",
+      "Écartez ou traitez les différences nulles selon la méthode choisie.",
+      "Fixez α avant le test."
+    ],
+    "watch": [
+      "Nécessite un nombre suffisant de paires non nulles.",
+      "Moins puissant que le test t apparié si les différences sont normales.",
+      "Vérifiez l'alignement des deux séries."
+    ]
+  },
+  "wilcoxon_1samp": {
+    "name": "Test de Wilcoxon à un échantillon",
+    "fam": "Test · 1 échantillon",
+    "kind": "test",
+    "prefer": "Comparer la position (médiane) d'un échantillon à une valeur de référence sans supposer la normalité : l'alternative non paramétrique au test t à un échantillon.",
+    "code": "from scipy import stats\n\n# on teste les écarts à la valeur de référence (ici 30)\nw, p = stats.wilcoxon(echantillon - 30)\nprint(f\"p-value = {p:.4f}\")",
+    "steps": [
+      "Définissez la valeur de référence, H0 et α.",
+      "Calculez les écarts à la référence (x − valeur).",
+      "Aucune hypothèse de normalité : le test porte sur les rangs des écarts.",
+      "Écartez ou traitez les écarts nuls selon la méthode choisie.",
+      "Rapportez la médiane observée et une taille d'effet de rang."
+    ],
+    "watch": [
+      "Suppose des écarts à peu près symétriques autour de la médiane.",
+      "Moins puissant que le test t quand les données sont réellement normales.",
+      "À ne pas confondre avec le Wilcoxon apparié (avant / après)."
+    ]
+  },
+  "anova": {
+    "name": "ANOVA à un facteur",
+    "fam": "Test · 3+ groupes",
+    "kind": "test",
+    "prefer": "Comparer les moyennes de TROIS groupes ou plus en un seul test, sous hypothèse de normalité.",
+    "code": "from scipy import stats\n\nf, p = stats.f_oneway(g1, g2, g3)        # 3 groupes ou plus\nprint(f\"p-value = {p:.4f}\")\n# si significatif -> test post-hoc (Tukey) pour savoir QUELS groupes diffèrent",
+    "steps": [
+      "Normalité dans chaque groupe (Shapiro) ou échantillons assez grands.",
+      "Homogénéité des variances (test de Levene).",
+      "Observations indépendantes.",
+      "Si significatif : faites un post-hoc (Tukey HSD) pour localiser les différences."
+    ],
+    "watch": [
+      "L'ANOVA dit QU'IL y a une différence, pas OÙ : d'où le post-hoc.",
+      "Enchaîner des tests t deux à deux au lieu de l'ANOVA gonfle les faux positifs.",
+      "Variances très inégales : passez à une ANOVA de Welch."
+    ]
+  },
+  "kruskal": {
+    "name": "Test de Kruskal-Wallis",
+    "fam": "Test · 3+ groupes",
+    "kind": "test",
+    "prefer": "L'alternative non-paramétrique à l'ANOVA : compare 3 groupes ou plus sans supposer la normalité.",
+    "code": "from scipy import stats\n\nh, p = stats.kruskal(g1, g2, g3)         # 3+ groupes, sur les rangs\nprint(f\"p-value = {p:.4f}\")",
+    "steps": [
+      "Groupes indépendants.",
+      "Aucune hypothèse de normalité (basé sur les rangs).",
+      "Si significatif : post-hoc (test de Dunn) pour localiser les différences.",
+      "Fixez α avant le test."
+    ],
+    "watch": [
+      "Comme l'ANOVA, il ne dit pas quels groupes diffèrent : faites un post-hoc.",
+      "Moins puissant que l'ANOVA quand la normalité tient.",
+      "Sensible à des distributions de formes très différentes."
+    ]
+  },
+  "chi2": {
+    "name": "Test du Khi-deux (χ²)",
+    "fam": "Test · Catégoriel",
+    "kind": "test",
+    "prefer": "Tester le lien entre DEUX variables qualitatives (ex : sexe × préférence produit) sur un tableau de contingence.",
+    "code": "import pandas as pd\nfrom scipy import stats\n\ntable = pd.crosstab(df[\"var_a\"], df[\"var_b\"])\nchi2, p, dof, expected = stats.chi2_contingency(table)\nprint(f\"p-value = {p:.4f}\")",
+    "steps": [
+      "Construisez le tableau de contingence (pd.crosstab).",
+      "Vérifiez que les effectifs ATTENDUS sont ≥ 5 dans (presque) toutes les cases.",
+      "Observations indépendantes (pas de mesures répétées).",
+      "Fixez α avant le test."
+    ],
+    "watch": [
+      "Effectifs attendus faibles (<5) : passez au test exact de Fisher.",
+      "Un lien significatif n'implique pas une causalité.",
+      "Ne s'applique qu'à des variables catégorielles, pas continues."
+    ]
+  },
+  "fisher": {
+    "name": "Test exact de Fisher",
+    "fam": "Test · Catégoriel",
+    "kind": "test",
+    "prefer": "Le test à utiliser sur un tableau 2×2 quand les effectifs sont petits, là où le χ² n'est pas fiable.",
+    "code": "from scipy import stats\n\n# tableau 2x2 :  [[a, b], [c, d]]\nodds, p = stats.fisher_exact([[a, b], [c, d]])\nprint(f\"p-value = {p:.4f}\")",
+    "steps": [
+      "Construisez le tableau 2×2.",
+      "Idéal quand certains effectifs attendus sont < 5.",
+      "Observations indépendantes.",
+      "Fixez α avant le test."
+    ],
+    "watch": [
+      "La version classique est limitée au 2×2.",
+      "Coûteux en calcul sur de grands effectifs (préférez alors le χ²).",
+      "Comme toujours : association ≠ causalité."
+    ]
+  },
+  "pearson": {
+    "name": "Corrélation de Pearson",
+    "fam": "Test · Corrélation",
+    "kind": "test",
+    "prefer": "Mesurer la force d'un lien LINÉAIRE entre deux variables numériques.",
+    "code": "from scipy import stats\n\nr, p = stats.pearsonr(x, y)              # corrélation linéaire\nprint(f\"r = {r:.3f},  p = {p:.4f}\")",
+    "steps": [
+      "Les deux variables sont numériques et continues.",
+      "Vérifiez visuellement (nuage de points) que la relation est ~linéaire.",
+      "Repérez les outliers, qui influencent fortement r.",
+      "Interprétez r (proche de ±1 = fort, 0 = pas de lien linéaire)."
+    ],
+    "watch": [
+      "Ne capte QUE le linéaire : r ≈ 0 peut cacher une relation en U.",
+      "Très sensible aux valeurs extrêmes.",
+      "Corrélation ≠ causalité (variable cachée possible)."
+    ]
+  },
+  "spearman": {
+    "name": "Corrélation de Spearman",
+    "fam": "Test · Corrélation",
+    "kind": "test",
+    "prefer": "Mesurer un lien MONOTONE (pas forcément linéaire) entre deux variables, robuste aux outliers.",
+    "code": "from scipy import stats\n\nrho, p = stats.spearmanr(x, y)          # sur les rangs (monotone)\nprint(f\"rho = {rho:.3f},  p = {p:.4f}\")",
+    "steps": [
+      "Fonctionne sur variables numériques ou ordinales.",
+      "Basé sur les rangs : robuste aux outliers et aux relations courbes monotones.",
+      "Vérifiez que la relation est monotone (croissante ou décroissante).",
+      "Interprétez rho comme un coefficient de -1 à 1."
+    ],
+    "watch": [
+      "Ne détecte pas les relations non monotones.",
+      "Perd de l'information en passant par les rangs.",
+      "Association ≠ causalité."
+    ]
+  },
+  "gbm_ts": {
+    "name": "Gradient Boosting + features de décalage",
+    "fam": "Temporel · ML",
+    "prefer": "Souvent la solution la plus performante pour prévoir : transformez la série en tableau supervisé avec des lags et laissez LightGBM travailler.",
+    "code": "# transformer la série en problème supervisé\nfor lag in [1, 7, 14, 28]:\n    df[f\"lag_{lag}\"] = df[\"y\"].shift(lag)\ndf[\"roll_mean_7\"]  = df[\"y\"].shift(1).rolling(7).mean()\ndf[\"dow\"] = df[\"date\"].dt.dayofweek\n\n# puis LightGBM classique — VALIDATION TEMPORELLE (jamais de shuffle)",
+    "steps": [
+      "Créez des features de lag (décalages) et de fenêtre glissante (moyennes, écarts-types).",
+      "Ajoutez des features de calendrier (jour, mois, jours fériés).",
+      "Validez de façon TEMPORELLE (TimeSeriesSplit) : train sur le passé, test sur le futur.",
+      "Ne laissez jamais une information future entrer dans les features."
+    ],
+    "watch": [
+      "Un shuffle classique = fuite du futur : utilisez TimeSeriesSplit.",
+      "Les rolling/lag doivent être décalés (shift) pour n'utiliser que le passé.",
+      "Attention aux valeurs manquantes créées par les décalages en début de série."
+    ]
+  },
+  "prophet": {
+    "name": "Prophet",
+    "fam": "Temporel · Décomposition",
+    "prefer": "Prévision rapide et interprétable quand il y a des saisonnalités et des jours fériés marqués (ventes, trafic).",
+    "code": "from prophet import Prophet\n\ndf = df.rename(columns={\"date\": \"ds\", \"valeur\": \"y\"})\nm = Prophet(seasonality_mode=\"multiplicative\")\nm.fit(df)\nfuture = m.make_future_dataframe(periods=90)\nforecast = m.predict(future)             # tendance + saisonnalités",
+    "steps": [
+      "Formatez en deux colonnes : 'ds' (date) et 'y' (valeur).",
+      "Choisissez le mode de saisonnalité (additif ou multiplicatif).",
+      "Ajoutez les jours fériés / événements connus.",
+      "Validez sur une fenêtre temporelle réservée."
+    ],
+    "watch": [
+      "Moins performant que le boosting sur des séries riches en variables explicatives.",
+      "Peut sur-lisser des ruptures brutales.",
+      "Nécessite un historique suffisant pour capter la saisonnalité."
+    ]
+  },
+  "arima": {
+    "name": "ARIMA / SARIMA",
+    "fam": "Temporel · Statistique",
+    "prefer": "L'approche statistique classique pour une série univariée régulière : interprétable et bien outillée.",
+    "code": "from statsmodels.tsa.arima.model import ARIMA\n\nmodel = ARIMA(serie, order=(p, d, q)).fit()   # d = différenciation\nprint(model.summary())\nforecast = model.forecast(steps=30)",
+    "steps": [
+      "Rendez la série stationnaire (différenciation d, test ADF pour vérifier).",
+      "Identifiez p et q via les autocorrélations (ACF / PACF).",
+      "Ajoutez la composante saisonnière (SARIMA) si nécessaire.",
+      "Validez sur une fenêtre temporelle finale."
+    ],
+    "watch": [
+      "Suppose la stationnarité : une tendance non traitée fausse tout.",
+      "Le choix de (p, d, q) demande de l'expérience (ou auto_arima).",
+      "Univarié par nature : intègre mal des variables externes."
+    ]
+  },
+  "stl": {
+    "name": "Décomposition STL",
+    "fam": "Temporel · Analyse",
+    "prefer": "Pour COMPRENDRE une série avant de la modéliser : séparez tendance, saisonnalité et résidu.",
+    "code": "from statsmodels.tsa.seasonal import STL\n\nres = STL(serie, period=12).fit()        # period = cycle saisonnier\nres.plot()                                # tendance + saison + résidu",
+    "steps": [
+      "Indexez la série par le temps, à fréquence régulière.",
+      "Fixez 'period' selon le cycle (12 = mensuel annuel, 7 = hebdo…).",
+      "Lisez la tendance et la saisonnalité extraites.",
+      "Analysez le résidu (ce qui reste à modéliser)."
+    ],
+    "watch": [
+      "Outil d'ANALYSE, pas de prévision directe.",
+      "Requiert une fréquence régulière (rééchantillonnez au besoin).",
+      "Les trous dans la série faussent la décomposition."
+    ]
+  },
+  "isoforest": {
+    "name": "Isolation Forest",
+    "fam": "Anomalie · Ensemble",
+    "prefer": "Détection d'anomalies multivariée efficace et peu paramétrée : isole les points 'faciles à séparer'.",
+    "code": "from sklearn.ensemble import IsolationForest\n\niso = IsolationForest(contamination=0.02, random_state=42)\npred = iso.fit_predict(X)                # -1 = anomalie, 1 = normal\nscores = iso.decision_function(X)        # plus bas = plus anormal",
+    "steps": [
+      "Définissez ce qu'est une anomalie MÉTIER avant tout.",
+      "Estimez 'contamination' (proportion attendue d'anomalies).",
+      "Le scaling aide mais n'est pas strictement requis.",
+      "Analysez les scores pour ajuster le seuil, pas seulement le -1/1."
+    ],
+    "watch": [
+      "'contamination' influence directement le nombre d'anomalies détectées.",
+      "Sans étiquettes, la validation reste qualitative : inspectez les cas.",
+      "Peut confondre 'rare' et 'anormal' : le contexte tranche."
+    ]
+  },
+  "ocsvm": {
+    "name": "One-Class SVM",
+    "fam": "Anomalie · Marge",
+    "prefer": "Quand vous pouvez apprendre la 'forme du normal' sur des données saines, puis flaguer ce qui s'en écarte.",
+    "code": "from sklearn.preprocessing import StandardScaler\nfrom sklearn.svm import OneClassSVM\n\nXs = StandardScaler().fit_transform(X)   # scaling requis\noc = OneClassSVM(nu=0.02, kernel=\"rbf\", gamma=\"scale\")\npred = oc.fit_predict(Xs)                # -1 = anomalie",
+    "steps": [
+      "SCALEZ les données (SVM = distances).",
+      "Entraînez de préférence sur des données majoritairement 'normales'.",
+      "Réglez nu (borne sur la proportion d'anomalies) et gamma.",
+      "Validez sur des cas connus si possible."
+    ],
+    "watch": [
+      "Sensible aux hyperparamètres nu et gamma.",
+      "Passe mal à l'échelle sur de gros volumes.",
+      "Le scaling est indispensable."
+    ]
+  },
+  "zscore_iqr": {
+    "name": "Z-score / IQR (statistique)",
+    "fam": "Anomalie · Univarié",
+    "prefer": "La méthode simple et transparente pour une seule variable : parfaite pour un premier filtre d'outliers.",
+    "code": "import numpy as np\n\n# Z-score (suppose ~normalité)\nz = (x - x.mean()) / x.std()\nanomalies_z = np.abs(z) > 3\n\n# IQR (robuste, sans hypothèse de normalité)\nq1, q3 = np.percentile(x, [25, 75]); iqr = q3 - q1\nanomalies_iqr = (x < q1 - 1.5*iqr) | (x > q3 + 1.5*iqr)",
+    "steps": [
+      "Choisissez Z-score si la variable est ~normale, IQR sinon (plus robuste).",
+      "Fixez le seuil (3 écarts-types, ou 1.5×IQR).",
+      "Inspectez les points signalés : erreur de saisie ou vraie valeur extrême ?",
+      "Décidez : corriger, supprimer, ou garder et choisir un modèle robuste."
+    ],
+    "watch": [
+      "Le Z-score est lui-même tiré par les outliers (moyenne/écart-type sensibles).",
+      "Univarié : rate les anomalies qui n'existent qu'en combinaison de variables.",
+      "Un seuil trop strict supprime des données légitimes."
+    ]
+  },
+  "mlp": {
+    "name": "Réseau de neurones (MLP)",
+    "fam": "Deep Learning · Tabulaire",
+    "prefer": "Pour du tabulaire volumineux et complexe, quand le gradient boosting plafonne. Sur petit ou moyen jeu, le boosting le bat presque toujours.",
+    "code": "from sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.neural_network import MLPClassifier   # ou MLPRegressor\n\nmodel = make_pipeline(\n    StandardScaler(),                    # scaling OBLIGATOIRE\n    MLPClassifier(hidden_layer_sizes=(128, 64),\n                  alpha=1e-4, early_stopping=True, max_iter=300))\nmodel.fit(X_train, y_train)",
+    "steps": [
+      "Split train / validation / test.",
+      "Imputez les valeurs manquantes.",
+      "Encodez le catégoriel (one-hot).",
+      "SCALEZ impérativement (l'optimisation diverge sinon).",
+      "Activez early_stopping et surveillez la validation.",
+      "Réglez l'architecture, alpha (régularisation) et le learning rate."
+    ],
+    "watch": [
+      "Gourmand en données : sous ~10k lignes, préférez le boosting.",
+      "Sans scaling, l'entraînement ne converge pas.",
+      "Beaucoup d'hyperparamètres à régler (architecture, alpha, learning rate).",
+      "Boîte noire : peu interprétable sans SHAP."
+    ]
+  },
+  "poisson": {
+    "name": "Régression de Poisson (GLM)",
+    "fam": "Modèle linéaire · Comptage",
+    "prefer": "Quand la cible est un COMPTAGE d'événements (nombre d'achats, de sinistres) : modélise des entiers positifs, là où la régression linéaire produit des prédictions négatives absurdes.",
+    "code": "import statsmodels.api as sm\n\nX_ = sm.add_constant(X_train)\nmodel = sm.GLM(y_train, X_,\n               family=sm.families.Poisson()).fit()\nprint(model.summary())\npred = model.predict(sm.add_constant(X_test))",
+    "steps": [
+      "Vérifiez que la cible est un comptage (entier ≥ 0).",
+      "Encodez et, pour l'interprétation, laissez les variables à leur échelle.",
+      "Testez la surdispersion : si variance ≫ moyenne, passez à la Binomiale Négative.",
+      "Ajoutez un 'offset' si les durées/expositions d'observation diffèrent."
+    ],
+    "watch": [
+      "Surdispersion très fréquente : variance ≫ moyenne → Binomiale Négative.",
+      "N'utilisez jamais l'OLS sur des comptages (prédictions négatives, variance non constante).",
+      "Excès de zéros → modèles 'zero-inflated'."
+    ]
+  },
+  "lda": {
+    "name": "Analyse discriminante linéaire (LDA)",
+    "fam": "Classification · Probabiliste",
+    "prefer": "Baseline rapide et stable sur petit jeu quand les classes sont ~gaussiennes ; sert aussi de réduction de dimension supervisée.",
+    "code": "from sklearn.discriminant_analysis import LinearDiscriminantAnalysis\n\nmodel = LinearDiscriminantAnalysis()\nmodel.fit(X_train, y_train)\nproba = model.predict_proba(X_test)",
+    "steps": [
+      "Split train / test.",
+      "Imputez les valeurs manquantes.",
+      "Encodez le catégoriel.",
+      "Scaling recommandé.",
+      "Vérifiez que les features sont ~normales et de covariances proches entre classes."
+    ],
+    "watch": [
+      "Suppose une matrice de covariance commune aux classes (sinon, utilisez QDA).",
+      "Frontières linéaires uniquement.",
+      "Sensible à des features fortement non gaussiennes."
+    ]
+  },
+  "gnb": {
+    "name": "Naive Bayes gaussien",
+    "fam": "Classification · Probabiliste",
+    "prefer": "Ultra rapide et sans réglage : un excellent plancher de performance à établir en une ligne sur des variables numériques.",
+    "code": "from sklearn.naive_bayes import GaussianNB\n\nmodel = GaussianNB()\nmodel.fit(X_train, y_train)\nproba = model.predict_proba(X_test)",
+    "steps": [
+      "Split train / test.",
+      "Imputez les valeurs manquantes.",
+      "Encodez le catégoriel.",
+      "Scaling non nécessaire.",
+      "Servez-vous-en comme point de comparaison immédiat."
+    ],
+    "watch": [
+      "Suppose l'indépendance des variables (souvent fausse) et des features gaussiennes.",
+      "Probabilités mal calibrées (trop confiantes).",
+      "Rarement un modèle final : c'est une baseline."
+    ]
+  },
+  "stacking": {
+    "name": "Stacking / Voting (méta-ensemble)",
+    "fam": "Ensemble · Avancé",
+    "prefer": "Le dernier gain en compétition : combine des modèles DIVERSIFIÉS (linéaire + boosting + kNN) via un méta-modèle. À réserver à la phase finale.",
+    "code": "from sklearn.ensemble import StackingClassifier\nfrom sklearn.linear_model import LogisticRegression\nimport lightgbm as lgb\n\nmodel = StackingClassifier(\n    estimators=[(\"lgb\", lgb.LGBMClassifier()),\n                (\"lr\",  LogisticRegression(max_iter=1000))],\n    final_estimator=LogisticRegression(),\n    cv=5)                                # out-of-fold = anti-fuite\nmodel.fit(X_train, y_train)",
+    "steps": [
+      "Réglez d'abord de bons modèles de base individuellement.",
+      "Choisissez des modèles DIVERSIFIÉS (erreurs peu corrélées).",
+      "Utilisez des prédictions out-of-fold (cv) pour nourrir le méta-modèle.",
+      "Gardez un méta-modèle simple (régression linéaire/logistique)."
+    ],
+    "watch": [
+      "Sans out-of-fold, le méta-modèle fuit : le paramètre cv est indispensable.",
+      "Gain souvent marginal : à n'ajouter qu'en toute fin.",
+      "Temps d'entraînement et risque de sur-apprentissage multipliés."
+    ]
+  },
+  "gmm": {
+    "name": "Gaussian Mixture Model (GMM)",
+    "fam": "Clustering · Probabiliste",
+    "prefer": "Clustering 'souple' : chaque point reçoit une probabilité d'appartenance. Gère des clusters elliptiques de tailles différentes, là où k-means échoue.",
+    "code": "from sklearn.preprocessing import StandardScaler\nfrom sklearn.mixture import GaussianMixture\n\nXs = StandardScaler().fit_transform(X)\ngmm = GaussianMixture(n_components=4, covariance_type=\"full\",\n                      random_state=42).fit(Xs)\nlabels = gmm.predict(Xs)\nproba  = gmm.predict_proba(Xs)           # appartenance souple",
+    "steps": [
+      "SCALEZ les variables.",
+      "Choisissez n_components via le BIC (gmm.bic(Xs)).",
+      "Choisissez covariance_type selon la forme attendue des clusters.",
+      "Exploitez les probabilités d'appartenance, pas seulement le label."
+    ],
+    "watch": [
+      "Suppose des clusters gaussiens : mauvais sur des formes très non elliptiques.",
+      "Sensible à l'initialisation : augmentez n_init.",
+      "Le nombre de composantes reste un jugement (le BIC aide)."
+    ]
+  },
+  "lof": {
+    "name": "Local Outlier Factor (LOF)",
+    "fam": "Anomalie · Densité locale",
+    "prefer": "Détecte les anomalies LOCALES : un point normal globalement mais isolé dans son voisinage immédiat. Complète bien l'Isolation Forest.",
+    "code": "from sklearn.preprocessing import StandardScaler\nfrom sklearn.neighbors import LocalOutlierFactor\n\nXs = StandardScaler().fit_transform(X)\nlof = LocalOutlierFactor(n_neighbors=20, contamination=0.02)\npred = lof.fit_predict(Xs)               # -1 = anomalie",
+    "steps": [
+      "SCALEZ les variables.",
+      "Réglez n_neighbors (taille du voisinage local).",
+      "Estimez contamination (proportion attendue d'anomalies).",
+      "Croisez les résultats avec l'Isolation Forest."
+    ],
+    "watch": [
+      "Par défaut, ne prédit pas sur de nouveaux points (novelty=True pour cela).",
+      "Très sensible à n_neighbors.",
+      "Coûteux sur de très gros volumes."
+    ]
+  },
+  "prop_ztest": {
+    "name": "Test z de proportions (A/B test)",
+    "fam": "Test · Proportions",
+    "kind": "test",
+    "prefer": "LE test des A/B tests : comparer un taux de conversion à une valeur attendue, ou deux variantes A vs B entre elles.",
+    "code": "from statsmodels.stats.proportion import proportions_ztest\n\ncount = [120, 145]        # conversions A, B\nnobs  = [2000, 2050]      # visiteurs A, B\nstat, p = proportions_ztest(count, nobs)\nprint(f\"p-value = {p:.4f}\")",
+    "steps": [
+      "Fixez H0 (taux égaux) et α AVANT de lancer l'expérience.",
+      "Vérifiez assez de succès ET d'échecs par groupe (≈ ≥ 10 chacun).",
+      "Assurez l'indépendance des observations.",
+      "Rapportez la différence de taux et son intervalle de confiance."
+    ],
+    "watch": [
+      "Effectifs faibles → test exact de Fisher.",
+      "Ne regardez pas le résultat avant la fin de l'expérience (le 'peeking' gonfle les faux positifs).",
+      "Significatif ≠ impact business : mesurez l'ampleur de l'effet."
+    ]
+  },
+  "ttest_1samp": {
+    "name": "Test t à un échantillon",
+    "fam": "Test · 1 échantillon",
+    "kind": "test",
+    "prefer": "Comparer la moyenne d'un échantillon à une valeur de référence connue (ex : « la durée moyenne diffère-t-elle de 30 s ? »).",
+    "code": "from scipy import stats\n\nt, p = stats.ttest_1samp(echantillon, popmean=30)\nprint(f\"p-value = {p:.4f}\")",
+    "steps": [
+      "Définissez la valeur de référence, H0 et α.",
+      "Vérifiez la normalité de l'échantillon (ou n grand via le TCL).",
+      "Observations indépendantes.",
+      "Rapportez la taille d'effet, pas seulement la p-value."
+    ],
+    "watch": [
+      "Petit échantillon non normal → test de Wilcoxon à un échantillon.",
+      "Sensible aux valeurs extrêmes.",
+      "La p-value dépend fortement de la taille n."
+    ]
+  },
+  "shapiro": {
+    "name": "Test de normalité (Shapiro-Wilk)",
+    "fam": "Test · Hypothèse",
+    "kind": "test",
+    "prefer": "Vérifier si une variable suit une loi normale — l'étape qui décide entre un test paramétrique et son équivalent non-paramétrique.",
+    "code": "from scipy import stats\n\nstat, p = stats.shapiro(echantillon)\nprint(f\"p-value = {p:.4f}\")\n# p < 0.05  ->  on rejette la normalité",
+    "steps": [
+      "Appliquez-le à la variable, ou aux résidus d'un modèle.",
+      "Complétez TOUJOURS par un QQ-plot visuel.",
+      "Sur très grand échantillon, fiez-vous davantage au graphique."
+    ],
+    "watch": [
+      "Sur grand n, il rejette la normalité pour des écarts infimes et sans conséquence.",
+      "Ne pas rejeter ≠ prouver la normalité.",
+      "Un QQ-plot est souvent plus parlant que la p-value."
+    ]
+  },
+  "levene": {
+    "name": "Test d'égalité des variances (Levene)",
+    "fam": "Test · Hypothèse",
+    "kind": "test",
+    "prefer": "Vérifier si plusieurs groupes ont des variances comparables — condition clé du test t de Student et de l'ANOVA.",
+    "code": "from scipy import stats\n\nstat, p = stats.levene(g1, g2, g3)       # robuste à la non-normalité\nprint(f\"p-value = {p:.4f}\")\n# p < 0.05  ->  variances inégales",
+    "steps": [
+      "Appliquez-le aux groupes que vous comptez comparer.",
+      "Si les variances diffèrent, basculez sur les versions de Welch (equal_var=False).",
+      "Préférez Levene à Bartlett quand la normalité est douteuse."
+    ],
+    "watch": [
+      "Variances inégales : n'utilisez pas le t-test de Student classique (prenez Welch).",
+      "Bartlett est plus sensible que Levene à la non-normalité.",
+      "Ce n'est qu'une vérification de condition, pas le test principal."
+    ]
+  },
+  "ks_test": {
+    "name": "Test de Kolmogorov-Smirnov",
+    "fam": "Test · Distributions",
+    "kind": "test",
+    "prefer": "Comparer deux distributions ENTIÈRES (pas seulement leurs moyennes), ou tester l'adéquation à une loi théorique.",
+    "code": "from scipy import stats\n\nstat, p = stats.ks_2samp(echantillon_A, echantillon_B)\n# adéquation à une loi :  stats.kstest(x, \"norm\")\nprint(f\"p-value = {p:.4f}\")",
+    "steps": [
+      "Posez H0 (mêmes distributions) et α.",
+      "Réservé aux variables continues.",
+      "Superposez les ECDF / histogrammes pour visualiser l'écart."
+    ],
+    "watch": [
+      "Peu puissant pour détecter des différences dans les queues.",
+      "Plus sensible aux écarts près du centre de la distribution.",
+      "À interpréter prudemment sur des données discrètes."
+    ]
+  },
+  "friedman": {
+    "name": "Test de Friedman",
+    "fam": "Test · Mesures répétées",
+    "kind": "test",
+    "prefer": "L'équivalent non-paramétrique de l'ANOVA à mesures répétées : comparer 3 conditions ou plus sur les MÊMES sujets.",
+    "code": "from scipy import stats\n\n# chaque argument = mesures d'une condition, mêmes sujets\nstat, p = stats.friedmanchisquare(cond1, cond2, cond3)\nprint(f\"p-value = {p:.4f}\")",
+    "steps": [
+      "Données appariées : mêmes sujets sous chaque condition, alignées.",
+      "Aucune hypothèse de normalité (basé sur les rangs).",
+      "Si significatif, post-hoc (Nemenyi) pour localiser les différences."
+    ],
+    "watch": [
+      "Ne dit pas OÙ est la différence : post-hoc nécessaire.",
+      "Exige un nombre suffisant de sujets.",
+      "Sur données appariées normales, la version paramétrique est plus puissante."
+    ]
+  },
+  "qda": {
+    "name": "Analyse discriminante quadratique (QDA)",
+    "fam": "Classification · Probabiliste",
+    "prefer": "Comme la LDA mais SANS supposer une covariance commune aux classes : frontières courbes, utile quand les classes ont des dispersions différentes.",
+    "code": "from sklearn.discriminant_analysis import QuadraticDiscriminantAnalysis\n\nmodel = QuadraticDiscriminantAnalysis()\nmodel.fit(X_train, y_train)\nproba = model.predict_proba(X_test)",
+    "steps": [
+      "Split train / test.",
+      "Imputez et encodez.",
+      "Assurez-vous d'avoir assez d'exemples par classe (une covariance par classe est estimée).",
+      "Comparez à la LDA, plus simple."
+    ],
+    "watch": [
+      "Beaucoup de paramètres : sur-apprend en haute dimension ou sur petites classes.",
+      "Suppose des features ~gaussiennes.",
+      "Instable si une classe a trop peu d'exemples."
+    ]
+  },
+  "gpr": {
+    "name": "Processus gaussien (régression)",
+    "fam": "Régression · Bayésien",
+    "prefer": "Petit jeu où l'on veut une prédiction AVEC son incertitude (barres d'erreur) : le processus gaussien fournit une incertitude calibrée.",
+    "code": "from sklearn.gaussian_process import GaussianProcessRegressor\nfrom sklearn.gaussian_process.kernels import RBF, WhiteKernel\n\ngpr = GaussianProcessRegressor(kernel=RBF()+WhiteKernel(), normalize_y=True)\ngpr.fit(X_train, y_train)\nmean, std = gpr.predict(X_test, return_std=True)   # valeur + incertitude",
+    "steps": [
+      "Standardisez les variables.",
+      "Choisissez un noyau (RBF + bruit) adapté.",
+      "Ajustez sur un PETIT jeu (coût élevé).",
+      "Exploitez l'écart-type prédit comme incertitude."
+    ],
+    "watch": [
+      "Coût en O(n³) : impraticable au-delà de quelques milliers de points.",
+      "Le choix du noyau conditionne tout.",
+      "Sensible au scaling."
+    ]
+  },
+  "quantile": {
+    "name": "Régression quantile",
+    "fam": "Régression · Intervalles",
+    "prefer": "Prédire un INTERVALLE (ex. 5 %–95 %) plutôt qu'une valeur unique : indispensable quand l'incertitude compte (stocks, délais).",
+    "code": "import lightgbm as lgb\n\nlow  = lgb.LGBMRegressor(objective=\"quantile\", alpha=0.05).fit(X_train, y_train)\nhigh = lgb.LGBMRegressor(objective=\"quantile\", alpha=0.95).fit(X_train, y_train)\n# intervalle de prédiction : [low.predict(X), high.predict(X)]",
+    "steps": [
+      "Split train / test.",
+      "Entraînez un modèle par quantile visé (bas et haut).",
+      "Vérifiez la couverture empirique de l'intervalle sur le test.",
+      "Évitez le croisement des quantiles."
+    ],
+    "watch": [
+      "Un modèle distinct par quantile.",
+      "Les quantiles prédits peuvent se croiser (à corriger).",
+      "Ne donne pas de valeur centrale unique."
+    ]
+  },
+  "ets": {
+    "name": "Lissage exponentiel (Holt-Winters / ETS)",
+    "fam": "Temporel · Statistique",
+    "prefer": "La prévision classique avec tendance ET saisonnalité : simple, robuste, souvent une excellente baseline difficile à battre.",
+    "code": "from statsmodels.tsa.holtwinters import ExponentialSmoothing\n\nmodel = ExponentialSmoothing(serie, trend=\"add\",\n        seasonal=\"add\", seasonal_periods=12).fit()\nforecast = model.forecast(24)",
+    "steps": [
+      "Indexez la série à fréquence régulière.",
+      "Choisissez tendance et saisonnalité (additives ou multiplicatives).",
+      "Fixez la période saisonnière.",
+      "Validez sur une fenêtre temporelle finale."
+    ],
+    "watch": [
+      "Série régulière requise (rééchantillonnez au besoin).",
+      "Additif vs multiplicatif selon l'amplitude de la saison.",
+      "Univarié : n'intègre pas de variables externes."
+    ]
+  },
+  "hdbscan": {
+    "name": "HDBSCAN",
+    "fam": "Clustering · Densité",
+    "prefer": "Comme DBSCAN mais gère des densités VARIABLES et évite le réglage délicat d'eps : souvent le meilleur clustering par densité prêt à l'emploi.",
+    "code": "import hdbscan\nfrom sklearn.preprocessing import StandardScaler\n\nXs = StandardScaler().fit_transform(X)\nlabels = hdbscan.HDBSCAN(min_cluster_size=25).fit_predict(Xs)  # -1 = bruit",
+    "steps": [
+      "Standardisez les variables.",
+      "Réglez min_cluster_size (taille minimale d'un groupe).",
+      "Récupérez le bruit (label -1).",
+      "Comparez à DBSCAN."
+    ],
+    "watch": [
+      "Bibliothèque externe (hdbscan).",
+      "min_cluster_size est le paramètre clé.",
+      "Difficile en très haute dimension."
+    ]
+  },
+  "spectral": {
+    "name": "Clustering spectral",
+    "fam": "Clustering · Graphe",
+    "prefer": "Regroupe des clusters NON convexes (formes entrelacées) via un graphe de similarité, là où k-means échoue totalement.",
+    "code": "from sklearn.cluster import SpectralClustering\n\nlabels = SpectralClustering(n_clusters=4,\n         affinity=\"nearest_neighbors\").fit_predict(Xs)",
+    "steps": [
+      "Standardisez les variables.",
+      "Construisez le graphe de similarité (affinity).",
+      "Fixez le nombre de clusters.",
+      "Interprétez les groupes."
+    ],
+    "watch": [
+      "Coûteux sur de gros volumes (matrice de similarité).",
+      "Il faut fixer n_clusters.",
+      "Sensible au choix d'affinity."
+    ]
+  },
+  "kernelpca": {
+    "name": "Kernel PCA",
+    "fam": "Réduction · Non linéaire",
+    "prefer": "La PCA NON linéaire : déplie des structures courbes que la PCA classique aplatit. Utile avant un modèle ou pour visualiser.",
+    "code": "from sklearn.decomposition import KernelPCA\n\nkpca = KernelPCA(n_components=2, kernel=\"rbf\", gamma=0.1)\nXr = kpca.fit_transform(Xs)",
+    "steps": [
+      "Standardisez les variables.",
+      "Choisissez le noyau (RBF souvent) et gamma.",
+      "Ajustez sur le train, transformez le test.",
+      "Utilisez les composantes comme features."
+    ],
+    "watch": [
+      "Choix du noyau/gamma déterminant.",
+      "Coûteux et gourmand en mémoire.",
+      "Pas d'inversion simple vers l'espace d'origine."
+    ]
+  },
+  "autoencoder": {
+    "name": "Autoencodeur",
+    "fam": "Deep Learning · Réduction/Anomalie",
+    "prefer": "Compression NON linéaire pour gros volumes complexes, et détection d'anomalies via l'erreur de reconstruction.",
+    "code": "import torch.nn as nn\n# encodeur -> goulot (code) -> décodeur, entraîné à reconstruire l'entrée\nmodel = nn.Sequential(\n    nn.Linear(n, 32), nn.ReLU(), nn.Linear(32, 8),          # encodeur\n    nn.ReLU(), nn.Linear(8, 32), nn.ReLU(), nn.Linear(32, n))  # décodeur\n# code = représentation compressée ; erreur de reconstruction = score d'anomalie",
+    "steps": [
+      "Standardisez les données.",
+      "Définissez la taille du goulot (dimension cible).",
+      "Entraînez à reconstruire l'entrée (perte MSE).",
+      "Utilisez le code compressé, ou l'erreur de reconstruction pour les anomalies."
+    ],
+    "watch": [
+      "Besoin de données et idéalement d'un GPU.",
+      "Réglage de l'architecture délicat.",
+      "Moins interprétable qu'une PCA."
+    ]
+  },
+  "kaplan": {
+    "name": "Estimateur de Kaplan-Meier",
+    "fam": "Survie · Estimation",
+    "prefer": "Estimer et visualiser la probabilité de survie au cours du temps, en gérant correctement les données CENSURÉES (sujets pas encore arrivés à l'événement).",
+    "code": "from lifelines import KaplanMeierFitter\n\nkmf = KaplanMeierFitter()\nkmf.fit(durations=T, event_observed=E)   # E=1 événement, 0 censuré\nkmf.plot_survival_function()",
+    "steps": [
+      "Préparez la durée T et l'indicateur d'événement E (1/0).",
+      "Identifiez la censure (sujets sans événement observé).",
+      "Tracez la courbe de survie.",
+      "Comparez éventuellement des sous-groupes."
+    ],
+    "watch": [
+      "Bibliothèque lifelines.",
+      "Gère la censure à droite ; d'autres censures demandent d'autres méthodes.",
+      "Descriptif : ne quantifie pas l'effet de variables (voir Cox)."
+    ]
+  },
+  "coxph": {
+    "name": "Modèle de Cox (risques proportionnels)",
+    "fam": "Survie · Modèle",
+    "prefer": "Quantifier l'effet de plusieurs variables sur le RISQUE d'événement (hazard ratios), tout en gérant la censure.",
+    "code": "from lifelines import CoxPHFitter\n\ncph = CoxPHFitter().fit(df, duration_col=\"T\", event_col=\"E\")\ncph.print_summary()   # hazard ratio de chaque variable",
+    "steps": [
+      "Préparez le tableau : durée, événement et covariables.",
+      "Encodez les variables catégorielles.",
+      "Ajustez le modèle de Cox.",
+      "Vérifiez l'hypothèse de proportionnalité des risques."
+    ],
+    "watch": [
+      "Hypothèse clé : risques proportionnels dans le temps (à tester).",
+      "Interprétez des hazard ratios, pas des probabilités directes.",
+      "Attention à la colinéarité entre covariables."
+    ]
+  },
+  "logrank": {
+    "name": "Test du log-rank",
+    "fam": "Survie · Test",
+    "kind": "test",
+    "prefer": "Comparer statistiquement les courbes de survie de deux groupes (ex. traitement vs placebo).",
+    "code": "from lifelines.statistics import logrank_test\n\nres = logrank_test(T_A, T_B, event_observed_A=E_A, event_observed_B=E_B)\nprint(res.p_value)",
+    "steps": [
+      "Séparez les deux groupes (durées + événements).",
+      "Posez H0 (mêmes courbes de survie) et α.",
+      "Appliquez le test du log-rank.",
+      "Visualisez avec Kaplan-Meier pour interpréter."
+    ],
+    "watch": [
+      "Teste une différence globale, pas à un instant donné.",
+      "Suppose des risques proportionnels.",
+      "Sensible aux effectifs et à la censure."
+    ]
+  },
+  "matrixfact": {
+    "name": "Factorisation matricielle (recommandation)",
+    "fam": "Reco · Filtrage collaboratif",
+    "prefer": "Recommander des items en apprenant des profils latents d'utilisateurs et d'items à partir des interactions passées.",
+    "code": "from surprise import SVD, Dataset, Reader\n\ndata = Dataset.load_from_df(df[[\"user\",\"item\",\"note\"]], Reader())\nalgo = SVD().fit(data.build_full_trainset())\nalgo.predict(\"u1\", \"i42\").est   # note prédite",
+    "steps": [
+      "Mettez les données au format (utilisateur, item, note).",
+      "Séparez en train / test par interactions.",
+      "Ajustez la factorisation (SVD) et réglez le nombre de facteurs.",
+      "Évaluez (RMSE) et générez les recommandations top-N."
+    ],
+    "watch": [
+      "Démarrage à froid : difficile pour un nouvel utilisateur/item.",
+      "Matrice très creuse.",
+      "Biais de popularité à surveiller."
+    ]
+  },
+  "apriori": {
+    "name": "Règles d'association (Apriori)",
+    "fam": "Associations · Panier",
+    "prefer": "Découvrir des règles « si A alors B » fréquentes dans des transactions (analyse du panier de la ménagère).",
+    "code": "from mlxtend.frequent_patterns import apriori, association_rules\n\nfreq = apriori(basket_onehot, min_support=0.02, use_colnames=True)\nrules = association_rules(freq, metric=\"lift\", min_threshold=1.2)",
+    "steps": [
+      "Mettez les transactions au format one-hot (un item par colonne).",
+      "Fixez le support minimal (fréquence).",
+      "Extrayez les itemsets fréquents puis les règles.",
+      "Triez par lift / confiance et interprétez."
+    ],
+    "watch": [
+      "Explosion combinatoire si le support est trop bas.",
+      "Support, confiance ET lift se lisent ensemble.",
+      "Corrélation d'achat ≠ causalité."
+    ]
+  },
+  "kendall": {
+    "name": "Corrélation de Kendall (tau)",
+    "fam": "Test · Corrélation",
+    "kind": "test",
+    "prefer": "Corrélation de rang robuste, préférable à Spearman sur petits échantillons ou en présence de nombreux ex-æquo.",
+    "code": "from scipy import stats\n\ntau, p = stats.kendalltau(x, y)   # concordance des paires\nprint(f\"tau = {tau:.3f},  p = {p:.4f}\")",
+    "steps": [
+      "Variables numériques ou ordinales.",
+      "Basé sur la concordance des paires de rangs.",
+      "Interprétez tau (−1 à 1).",
+      "Comparez à Spearman si besoin."
+    ],
+    "watch": [
+      "Plus conservateur (valeurs plus basses que Spearman).",
+      "Coûteux sur de très grands échantillons.",
+      "Mesure une relation monotone, pas linéaire."
+    ]
+  },
+  "mcnemar": {
+    "name": "Test de McNemar",
+    "fam": "Test · Proportions appariées",
+    "kind": "test",
+    "prefer": "Comparer deux proportions APPARIÉES : mêmes sujets, réponse binaire avant/après (ou deux classifieurs sur les mêmes cas).",
+    "code": "from statsmodels.stats.contingency_tables import mcnemar\n\n# table 2x2 des paires : [[oui/oui, oui/non],[non/oui, non/non]]\nres = mcnemar([[a, b], [c, d]], exact=True)\nprint(res.pvalue)",
+    "steps": [
+      "Construisez la table 2×2 des paires (avant × après).",
+      "Posez H0 (pas de changement) et α.",
+      "Appliquez le test de McNemar.",
+      "Concluez sur le changement."
+    ],
+    "watch": [
+      "Seules les paires discordantes (b et c) comptent.",
+      "Version exacte sur petits effectifs.",
+      "Données appariées obligatoires (sinon Khi-deux)."
+    ]
+  },
+  "anova2": {
+    "name": "ANOVA à deux facteurs",
+    "fam": "Test · Facteurs",
+    "kind": "test",
+    "prefer": "Tester l'effet de DEUX facteurs et leur INTERACTION sur une variable continue (ex. dose × sexe).",
+    "code": "import statsmodels.formula.api as smf\nimport statsmodels.api as sm\n\nmodel = smf.ols(\"y ~ C(facteurA) * C(facteurB)\", data=df).fit()\nsm.stats.anova_lm(model, typ=2)   # effets principaux + interaction",
+    "steps": [
+      "Vérifiez normalité des résidus et homogénéité des variances.",
+      "Posez les hypothèses (effets principaux + interaction) et α.",
+      "Ajustez le modèle et lisez la table ANOVA.",
+      "Si l'interaction est significative, interprétez-la en priorité."
+    ],
+    "watch": [
+      "Un plan déséquilibré complique l'interprétation (type de sommes).",
+      "L'interaction prime sur les effets principaux.",
+      "Mêmes hypothèses que l'ANOVA simple."
+    ]
+  },
+  "rm_anova": {
+    "name": "ANOVA à mesures répétées",
+    "fam": "Test · Mesures répétées",
+    "kind": "test",
+    "prefer": "La version paramétrique du test de Friedman : comparer 3 conditions ou plus sur les MÊMES sujets, données ~normales.",
+    "code": "from statsmodels.stats.anova import AnovaRM\n\nres = AnovaRM(df, depvar=\"score\", subject=\"sujet\",\n              within=[\"condition\"]).fit()\nprint(res)",
+    "steps": [
+      "Données appariées : mêmes sujets sous chaque condition.",
+      "Vérifiez la normalité et la sphéricité.",
+      "Ajustez l'ANOVA à mesures répétées.",
+      "Post-hoc apparié si significatif."
+    ],
+    "watch": [
+      "Hypothèse de sphéricité (correction de Greenhouse-Geisser sinon).",
+      "Sensible aux données manquantes par sujet.",
+      "Sur données non normales, préférez Friedman."
+    ]
+  },
+  "binomial": {
+    "name": "Test binomial (exact)",
+    "fam": "Test · Proportion",
+    "kind": "test",
+    "prefer": "Test EXACT d'une seule proportion sur petit effectif, là où le z de proportions n'est pas fiable.",
+    "code": "from scipy import stats\n\nres = stats.binomtest(k=27, n=40, p=0.5)   # k succès sur n vs p attendu\nprint(res.pvalue)",
+    "steps": [
+      "Comptez les succès k sur n essais.",
+      "Fixez la proportion attendue p et α.",
+      "Appliquez le test binomial exact.",
+      "Rapportez l'intervalle de confiance de la proportion."
+    ],
+    "watch": [
+      "Pour UNE proportion (pas deux groupes).",
+      "Exact : adapté aux petits effectifs.",
+      "Bien choisir uni/bilatéral."
+    ]
+  },
+  "tukey": {
+    "name": "Test post-hoc de Tukey (HSD)",
+    "fam": "Test · Post-hoc",
+    "kind": "test",
+    "prefer": "Après une ANOVA significative, identifier QUELLES paires de groupes diffèrent, en contrôlant l'inflation des faux positifs.",
+    "code": "from statsmodels.stats.multicomp import pairwise_tukeyhsd\n\nres = pairwise_tukeyhsd(df[\"valeur\"], df[\"groupe\"])\nprint(res)   # comparaisons deux à deux",
+    "steps": [
+      "À utiliser APRÈS une ANOVA significative.",
+      "Fournissez la variable et le groupe.",
+      "Lisez les paires significativement différentes.",
+      "Interprétez les écarts et leurs IC."
+    ],
+    "watch": [
+      "Ne se lance qu'après une ANOVA significative.",
+      "Contrôle le risque global (comparaisons multiples).",
+      "Suppose l'homogénéité des variances."
+    ]
+  },
+  "gof_chi2": {
+    "name": "Khi-deux d'adéquation",
+    "fam": "Test · Adéquation",
+    "kind": "test",
+    "prefer": "Tester si une distribution catégorielle OBSERVÉE colle à une distribution THÉORIQUE (dé équilibré ? répartition attendue ?).",
+    "code": "from scipy import stats\n\nchi2, p = stats.chisquare(f_obs=observed, f_exp=expected)\nprint(f\"p-value = {p:.4f}\")",
+    "steps": [
+      "Comptez les effectifs observés par catégorie.",
+      "Définissez les effectifs attendus (théorie).",
+      "Vérifiez que chaque attendu est ≥ 5.",
+      "Appliquez le test et concluez."
+    ],
+    "watch": [
+      "Effectifs attendus faibles (<5) : regroupez des catégories.",
+      "Unidimensionnel : à ne pas confondre avec le test d'indépendance.",
+      "Sensible à la taille d'échantillon."
+    ]
+  },
+  "bartlett": {
+    "name": "Test de Bartlett",
+    "fam": "Test · Hypothèse",
+    "kind": "test",
+    "prefer": "Vérifier l'égalité des variances entre groupes quand les données sont ~NORMALES : plus puissant que Levene dans ce cas.",
+    "code": "from scipy import stats\n\nstat, p = stats.bartlett(g1, g2, g3)     # suppose la normalité\nprint(f\"p-value = {p:.4f}\")\n# p < 0.05  ->  variances inégales",
+    "steps": [
+      "N'utilisez Bartlett que si la normalité tient.",
+      "Appliquez-le aux groupes à comparer.",
+      "Si les données sont non normales, préférez Levene.",
+      "Variances inégales → versions de Welch."
+    ],
+    "watch": [
+      "Très sensible à la non-normalité (au moindre doute, Levene).",
+      "Ne teste que les variances, pas les moyennes.",
+      "Condition préalable, pas le test principal."
+    ]
+  },
+  "anderson": {
+    "name": "Test d'Anderson-Darling (2 échantillons)",
+    "fam": "Test · Distributions",
+    "kind": "test",
+    "prefer": "Comparer deux distributions entières en étant plus sensible aux QUEUES que Kolmogorov-Smirnov.",
+    "code": "from scipy import stats\n\nres = stats.anderson_ksamp([echantillon_A, echantillon_B])\nprint(f\"p-value = {res.significance_level:.4f}\")",
+    "steps": [
+      "Variables continues.",
+      "Posez H0 (mêmes distributions) et α.",
+      "Complète KS surtout dans les queues de distribution.",
+      "Superposez les ECDF pour interpréter."
+    ],
+    "watch": [
+      "La p-value renvoyée par scipy est bornée (plancher/plafond).",
+      "Non paramétrique : ne suppose aucune loi.",
+      "Sensible aux queues (là où KS est faible)."
+    ]
+  }
+}
