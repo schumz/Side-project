@@ -3,7 +3,7 @@
 Trouver la bonne méthode, test statistique ou modèle, selon la situation : avec le code type, les réglages, les pièges à éviter, et des exercices sur données réelles.
 
 - **Le site** : `https://schumz.github.io/Side-project/`
-- **Contenu actuel** : 75 fiches (modèles et tests), un arbre de décision en 9 branches, 80 situations d'entraînement avec leur code complet.
+- **Contenu actuel** : 75 fiches (modèles et tests), un arbre de décision en 9 branches, 81 situations d’entraînement avec leur code complet.
 
 ## Avancement
 

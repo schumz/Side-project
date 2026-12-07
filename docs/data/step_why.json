@@ -1054,5 +1054,9 @@
   [
     "anderson-darling",
     "Comparer deux distributions, surtout dans les queues."
+  ],
+  [
+    "écarts à la valeur",
+    "Le test porte sur ces écarts : leur signe et leur rang, pas leur taille exacte."
   ]
 ]

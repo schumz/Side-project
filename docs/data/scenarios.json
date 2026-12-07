@@ -1500,6 +1500,58 @@
   {
     "cat": "Tests stats",
     "color": "#F79824",
+    "title": "Machine de remplissage déréglée ?",
+    "context": "Une ligne doit remplir des bouteilles de 500 mL. Le contrôle qualité mesure 15 bouteilles tirées au hasard, dont deux valeurs très éloignées des autres. La machine remplit-elle autre chose que 500 mL ?",
+    "data": {
+      "cols": [
+        "bouteille",
+        "volume_ml"
+      ],
+      "rows": [
+        [
+          "#01",
+          "499.2"
+        ],
+        [
+          "#02",
+          "498.4"
+        ],
+        [
+          "#03",
+          "512.6"
+        ],
+        [
+          "#04",
+          "498.9"
+        ],
+        [
+          "#05",
+          "499.7"
+        ]
+      ],
+      "extra": [
+        "n = 15 bouteilles · valeur cible : 500 mL",
+        "x.describe() → médiane 498,9 · min 486,1 · max 512,6",
+        "stats.shapiro(x) → p < 0,001 (deux valeurs extrêmes)"
+      ]
+    },
+    "answer": "wilcoxon_1samp",
+    "accept": [
+      "binomial"
+    ],
+    "why": "Un seul échantillon comparé à une valeur cible (500 mL), mais seulement 15 mesures et deux valeurs extrêmes : la normalité est rejetée. Le test t serait tiré par ces deux points et risque de ne rien voir. Le Wilcoxon à un échantillon travaille sur les rangs des écarts : il résiste aux valeurs extrêmes. Le test du signe (un test binomial sur le nombre de bouteilles au-dessus de 500 mL) est acceptable, mais moins puissant.",
+    "steps": [
+      "Définir la valeur cible (500 mL), H0 et α",
+      "Explorer : repérer les valeurs extrêmes et tester la normalité",
+      "Calculer les écarts à la valeur cible",
+      "Appliquer le test de Wilcoxon à un échantillon",
+      "Comparer la p-value à α, rapporter la médiane et la taille d'effet"
+    ],
+    "code": "import pandas as pd\nfrom scipy import stats\n\ndf = pd.read_csv(\"donnees.csv\")            # bouteille, volume_ml\nx = df[\"volume_ml\"]\n\n# 2. exploration : valeurs extrêmes et normalité\nprint(x.describe())\nprint(\"normalité :\", stats.shapiro(x).pvalue)   # < 0.05 -> pas de test t\n\n# 3-4. écarts à la cible, puis Wilcoxon sur leurs rangs\necarts = x - 500\nw, p = stats.wilcoxon(ecarts)\nprint(f\"médiane = {x.median():.1f} mL | p = {p:.4f}\")\n\n# 5. taille d'effet de rang (rang-bisériale, de -1 à 1)\ne = ecarts[ecarts != 0].to_numpy()\nrangs = stats.rankdata(abs(e))\nr = (rangs[e > 0].sum() - rangs[e < 0].sum()) / rangs.sum()\nprint(f\"taille d'effet r = {r:.2f}\")"
+  },
+  {
+    "cat": "Tests stats",
+    "color": "#F79824",
     "title": "Trois interfaces, mêmes utilisateurs",
     "context": "Chaque utilisateur a testé 3 interfaces et leur a donné un score. On veut comparer les 3 conditions sur les mêmes sujets.",
     "data": {
